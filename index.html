@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sosyal Burs Rehberim</title>
@@ -258,6 +259,8 @@ table.cmp td{font-size:.84rem}
 @media (max-width:1100px){.rp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rp-two{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
 .chart-card{gap:12px}
+.trbars{display:grid;gap:12px}.trbars>div{display:grid;gap:5px}.trbars b{white-space:nowrap}.trbars .trk{height:14px;border-radius:4px;background:var(--line);overflow:hidden}.trbars i{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+.rp-view{max-width:420px}.rp-view button{min-height:42px}
 .viz-wrap{overflow-x:auto;min-width:0}
 svg.viz{display:block;width:100%;min-width:520px;height:auto;font-family:var(--f-body)}
 .rp-two svg.viz{min-width:420px}
@@ -1260,6 +1263,7 @@ function hBars({ items, fmtVal, label }) {
 
 /* ---------- the view ---------- */
 function vReports(u) {
+  if (S.filters.rpView === "tr") { tipData.clear(); tipSeq = 0; return vTurkiye(); }
   tipData.clear(); tipSeq = 0;
   const f = S.filters; const period = f.rpPeriod || "12"; const type = f.rpType || "all"; const metric = f.rpMetric || "amount";
   const months = last12();
@@ -1295,7 +1299,8 @@ function vReports(u) {
   const seg = (k, v, l, cur) => `<button class="${cur === v ? "on" : ""}" data-act="filter" data-k="${k}" data-v="${v}">${l}</button>`;
 
   return `<div class="stack" style="gap:6px"><span class="eyebrow">Yönetici</span><h2>Destek raporları</h2>
-    <p class="muted small">Öğrencilere yapılan aylık burs, sigorta ve diğer destek ödemeleri. Veriler örnek olarak üretilmiş 12 aylık örnek kayıtlar ile uygulamada “Ödendi” olarak işaretlenen ödemelerden oluşur.</p></div>
+    <p class="muted small">Öğrencilere yapılan aylık burs, sigorta ve diğer destek ödemeleri. Veriler 12 aylık örnek kayıtlar ile uygulamada “Ödendi” olarak işaretlenen ödemelerden oluşur.</p></div>
+  ${reportTabs()}
   <div class="panel rp-filters">
     <label>Dönem<select id="rp-period" data-change="rpPeriod"><option value="12" ${period === "12" ? "selected" : ""}>Son 12 ay</option>${months.slice().reverse().map((k) => `<option value="${k}" ${period === k ? "selected" : ""}>${ymLabel(k, true)}</option>`).join("")}</select></label>
     <label>Destek türü<select id="rp-type" data-change="rpType"><option value="all">Tümü</option>${RP_TYPES.map(([k, l]) => `<option value="${k}" ${type === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -2286,6 +2291,74 @@ function siteFooter() {
   </div></footer>`;
 }
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Sayfa yolu">${parts.map((x, i) => (i < parts.length - 1 ? x : `<span aria-current="page">${x}</span>`)).join('<span aria-hidden="true">›</span>')}</nav>`;
+
+/* =========================================================
+   TÜRKİYE VERİLERİ — resmî raporlardan elle alınmış rakamlar
+   Örnek verilerle karıştırılmaz; her rakamın kaynağı ve sayfası yazılıdır.
+   ========================================================= */
+const TR_SRC = {
+  gsb: { no: 1, name: "Gençlik ve Spor Bakanlığı, 2026 Kurumsal Malî Durum ve Beklentiler Raporu (Temmuz 2026)", url: "https://sgb.gsb.gov.tr/Public/Edit/images/SGB/012014/2026%20Mali%20Durum%20ve%20Beklentiler%20Raporu%20F02.pdf" },
+  yok: { no: 2, name: "YÖK, Yükseköğretim İstatistikleri Bülteni 2025–2026 (27 Mart 2026)", url: "https://veriyonetim.yok.gov.tr/documentFiles/17768717381.B%C3%BClten20252026.pdf" },
+  meb: { no: 3, name: "Millî Eğitim Bakanlığı, 2025–2026 Örgün Eğitim İstatistikleri duyurusu (1 Ekim 2026)", url: "https://meb.gov.tr/2025-2026-orgun-egitim-istatistikleri-aciklandi/haber/42058/tr" },
+};
+const trMr = (n) => `${(n / 1e9).toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} milyar ₺`;
+const trN = (n) => n.toLocaleString("tr-TR");
+const trRef = (k, page) => `<span class="small muted">Kaynak <a href="${TR_SRC[k].url}" target="_blank" rel="noopener noreferrer">${TR_SRC[k].no}</a>${page ? `, s. ${page}` : ""}</span>`;
+// Ocak–Haziran 2026 ödemeleri: [düzey, yurt içi burs, yurt dışı burs, yurt içi kredi, yurt dışı kredi]
+const TR_PAY = [
+  ["Ön lisans ve lisans", 15480181052, 41715296, 18941355750, 648202065],
+  ["Yüksek lisans", 130723554.24, 6966204, 1671836000, 194482494],
+  ["Doktora", 149562209.16, 1193634, 617397000, 37777362],
+];
+const TR_MONTHLY = [["Ön lisans ve lisans", 4000], ["Yüksek lisans", 8000], ["Doktora", 12000]];
+const TR_STUDENTS = [["Ön lisans", 2532769], ["Lisans", 3348536], ["Yüksek lisans", 330464], ["Doktora", 89665]];
+const trShort = (n) => (n >= 1e9 ? trMr(n) : `${(n / 1e6).toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} milyon ₺`);
+
+function reportTabs() {
+  const v = S.filters.rpView || "site";
+  return `<div class="tabs rp-view">${[["site", "Site raporları"], ["tr", "Türkiye verileri"]].map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="filter" data-k="rpView" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div>`;
+}
+function vTurkiye() {
+  const burs = TR_PAY.reduce((s, r) => s + r[1] + r[2], 0), kredi = TR_PAY.reduce((s, r) => s + r[3] + r[4], 0);
+  const stat = (l, v, d, ref) => `<div class="stat"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="small muted">${d}</div>${ref}</div>`;
+  const tbl = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head.map((h, i) => `<th${i ? ' style="text-align:right"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const bar = (items, fmtVal, label) => { const mx = Math.max(...items.map((x) => x[1])); return `<div class="trbars" role="list" aria-label="${label}">${items.map(([l, v]) => `<div role="listitem"><div class="spread" style="flex-wrap:nowrap"><span>${l}</span><b>${fmtVal(v)}</b></div><div class="trk"><i style="width:${Math.max((v / mx) * 100, 1)}%"></i></div></div>`).join("")}</div>`; };
+  return `<div class="stack" style="gap:6px"><span class="eyebrow">Yönetici</span><h2>Destek raporları</h2>
+    <p class="muted small">Bu bölümdeki rakamlar resmî raporlardan alındı. Sitedeki başvurularla ve örnek kayıtlarla ilgisi yoktur.</p></div>
+  ${reportTabs()}
+  <div class="stats rp-stats">
+    ${stat("Burs ve kredi alan", trN(1489911), "üniversite öğrencisi, Ocak–Haziran 2026", trRef("gsb", 47))}
+    ${stat("Ödenen burs ve kredi", trMr(burs + kredi), "Ocak–Haziran 2026 toplamı", trRef("gsb", 47))}
+    ${stat("2025 yılı harcaması", trMr(51553084369), "burs ve kredi programı, yılın tamamı", trRef("gsb", 17))}
+    ${stat("Üniversite öğrencisi", trN(6301434), "2025–2026, açık öğretim dahil", trRef("yok", 1))}
+  </div>
+  <div class="grid2 rp-two">
+    <section class="panel stack chart-card">
+      <div><h3>Burs ve öğrenim kredisi</h3><p class="small muted">Ocak–Haziran 2026, yurt içi ve yurt dışı toplamı. Burs geri ödenmez, kredi geri ödenir.</p></div>
+      ${bar([["Öğrenim kredisi", kredi], ["Burs", burs]], trMr, "Burs ve kredi ödemeleri")}
+      ${tbl(["Öğrenim düzeyi", "Burs", "Kredi"], TR_PAY.map((r) => [r[0], trShort(r[1] + r[2]), trShort(r[3] + r[4])]).concat([["<strong>Toplam</strong>", `<strong>${trShort(burs)}</strong>`, `<strong>${trShort(kredi)}</strong>`]]))}
+      ${trRef("gsb", 47)}
+    </section>
+    <section class="panel stack chart-card">
+      <div><h3>Üniversite öğrencileri</h3><p class="small muted">2025–2026 öğretim yılı, öğrenim düzeyine göre. Açık öğretim dahil.</p></div>
+      ${bar(TR_STUDENTS, trN, "Öğrenim düzeyine göre öğrenci sayısı")}
+      ${trRef("yok", 1)}
+    </section>
+    <section class="panel stack">
+      <div><h3>Aylık burs ve kredi tutarı</h3><p class="small muted">2026 yılı, öğrenci başına.</p></div>
+      ${tbl(["Öğrenim düzeyi", "Aylık tutar"], TR_MONTHLY.map(([l, v]) => [l, tl(v)]))}
+      ${trRef("gsb", 98)}
+    </section>
+    <section class="panel stack">
+      <div><h3>Okul öğrencileri</h3><p class="small muted">2025–2026, okul öncesinden liseye kadar örgün eğitim.</p></div>
+      ${tbl(["Gösterge", "Öğrenci"], [["Toplam öğrenci", trN(17704308)], ["Lise (ortaöğretim) öğrencisi", trN(5247752)], ["Millî Eğitim Bakanlığı bursu alan", trN(345112)]])}
+      ${trRef("meb")}
+    </section>
+  </div>
+  <section class="panel stack" style="gap:8px"><h3>Kaynaklar</h3>
+    <ol class="small" style="margin:0;padding-left:20px;display:grid;gap:6px">${Object.values(TR_SRC).map((s) => `<li><a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.name}</a></li>`).join("")}</ol>
+    <p class="small muted">Burs alanların illere göre dağılımı bu kaynaklarda yer almadığı için harita gösterilmiyor. Rakamlar kendiliğinden güncellenmez; yeni rapor çıkınca elle değiştirilir.</p></section>`;
+}
 
 /* =========================================================
    SUPABASE BULUT BAĞLANTISI
