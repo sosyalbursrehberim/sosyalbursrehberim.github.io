@@ -458,6 +458,15 @@ details.tv[open] summary{margin-bottom:8px}
   .paper{font-size:.8rem;gap:9px}.paper th,.paper td{padding:4px 8px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Paketler ve Öğrenci Plus */
+.abo{max-width:1120px;margin:0 auto;padding:24px 18px 56px;display:grid;gap:28px;min-width:0}.abo h1{margin:0}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}.plans.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.plan{display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px}.plan.one{border-color:var(--accent)}
+.plan h3,.plan p{margin:0}.plan .btn{margin-top:auto;white-space:normal}.plan .pl{margin-bottom:8px}
+.pf{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}.pf b{font-size:1.8rem}.pf span{color:var(--muted)}
+.pl{margin:0;padding-left:20px;display:grid;gap:6px}.taslak{line-height:1.6}
+.sub-item{align-items:start}.sub-form{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:end}.sub-form label{flex:0 1 190px}
+@media (max-width:1240px){.topbar .only-lg{display:none}}
 </style>
 
 <div id="app"></div>
@@ -1123,6 +1132,10 @@ const FAQ = [
     ["“Neden uygun değilim?” simülatörü ne işe yarar?", "Gelir, il, öğrenim gibi bilgileri deneme amaçlı değiştirirsin; hangi desteklerin açılıp kapandığını ve uygun olmadığın her destek için tam olarak neyin eksik olduğunu görürsün. Profilin değişmez."],
     ["Başvurumun belgesini nasıl alırım?", "Başvuruyu aç ve sağ üstteki PDF düğmesine bas. Onaylanan başvurularda onay yazısı da çıkar. Açılan pencerede hedef olarak “PDF olarak kaydet” seçilir."],
     ["Belgedeki karekod ne gösteriyor?", "Telefon kamerasıyla okutunca doğrulama sayfası açılır: belgenin sistemde kayıtlı olup olmadığı ve başvurunun güncel durumu görünür. Kişisel bilgiler gizlenir."]]],
+  ["Paketler", [
+    ["Site ücretli mi?", "Hayır. Bursları görmek, uygunluğunu öğrenmek ve başvurmak her zaman ücretsiz. Ücretli paketler bursunu buradan yöneten kurumlar içindir."],
+    ["Öğrenci Plus ne işe yarar?", "İsteğe bağlıdır. Niyet mektubu ve özgeçmiş taslakları ile mülakat soruları sunar. Plus almak bursu kazanma şansını veya başvurunun sırasını etkilemez."],
+    ["Ödemeyi nasıl yapacağım?", "Ödeme alınmaz. Bu bir okul projesidir; fiyatlar örnektir. İsteğini yönetici onaylar."]]],
   ["Gizlilik ve güvenlik", [
     ["Bilgilerimi kim görebilir?", "Yalnızca sen, eklediğin veli ve başvurunu inceleyen yetkili personel. T.C. kimlik numarası listelerde maskelenir; yapılan her personel işlemi denetim kaydına yazılır."],
     ["Biri kendi başvurusunu onaylayabilir mi?", "Hayır. Başvurunun durumunu, belge onayını ve ödemeyi yalnızca yetkili personel değiştirebilir; bunu sayfa değil veritabanı denetler."],
@@ -1700,7 +1713,7 @@ function landLists() {
 function siteFooter() {
   return `<footer class="foot"><div class="in">
     <div class="foot-logo">${logoSVG(112)}<div><div class="fl-a">SBR</div><div class="fl-b">SOSYAL BURS REHBERİM</div></div></div>
-    <nav aria-label="Alt menü"><a href="#programlar">Burs ve sigortalar</a><a href="#yardim">Yardım ve SSS</a><a href="#dogrula">Belge doğrula</a></nav>
+    <nav aria-label="Alt menü"><a href="#programlar">Burs ve sigortalar</a><a href="#yardim">Yardım ve SSS</a><a href="#paketler">Paketler</a><a href="#dogrula">Belge doğrula</a></nav>
     <p class="small">Okul projesi olarak hazırlandı. “Gerçek burs” bilgileri kurumların resmî sayfalarından alındı; bu site o kurumlarla bağlantılı değildir. Kişiler ve “Deneme programı” etiketli kurumlar kurgusaldır.</p>
   </div></footer>`;
 }
@@ -1973,6 +1986,198 @@ function belSection(cid) {
 }
 
 /* =========================================================
+   ABONELİKLER: kurum paketleri + Öğrenci Plus
+   Ödeme ALINMAZ. Site yalnızca talebi toplar; yönetici onaylar,
+   paketi ve bitiş tarihini belirler. Fiyatlar örnektir.
+   Burs bulmak ve başvurmak her zaman ücretsizdir.
+   Bulutta yetkiyi veritabanı denetler: supabase/abonelik.sql
+   ========================================================= */
+const ABO = { off: false, sent: false, busy: false };
+const ORG_PLANS = {
+  baslangic: { ad: "Başlangıç", fiyat: 0, alt: "Küçük dernekler ve deneme için", m: ["1 burs yayınlama", "En fazla 50 başvuru", "Belge inceleme ve onay ekranı"] },
+  standart: { ad: "Standart", fiyat: 2500, alt: "Vakıflar ve ilçe belediyeleri için", one: true, m: ["10 burs yayınlama", "En fazla 1.000 başvuru", "Belge inceleme ve onay ekranı", "Karekodlu onay yazısı"] },
+  kurumsal: { ad: "Kurumsal", fiyat: 6000, alt: "Büyükşehir belediyeleri ve büyük vakıflar için", m: ["Sınırsız burs ve başvuru", "Çok sayıda personel", "Karekodlu onay yazısı", "Ayrıntılı raporlar ve harita"] },
+};
+const PLUS_FIYAT = 29;
+const planAd = (k) => (k === "plus" ? "Öğrenci Plus" : (ORG_PLANS[k] || {}).ad || k);
+const planFiyat = (k) => (k === "plus" ? PLUS_FIYAT : (ORG_PLANS[k] || {}).fiyat || 0);
+const fiyatYaz = (n) => `<div class="pf"><b>${n.toLocaleString("tr-TR")} ₺</b>${n ? "<span>/ ay</span>" : ""}</div>`;
+const subsAll = () => (DB.subs = DB.subs || []);
+const subOn = (s) => s.status === "active" && !!s.until && daysLeft(s.until) >= 0;
+const SUB_ST = { new: ["Bekliyor", "warn"], active: ["Aktif", "ok"], rejected: ["Reddedildi", "bad"], ended: ["Sona erdi", ""] };
+const subPill = (s) => { const [l, c] = s.status === "active" && !subOn(s) ? ["Süresi doldu", "warn"] : SUB_ST[s.status]; return `<span class="pill ${c}">${l}</span>`; };
+/** Kişinin Plus kaydı: açık olan, yoksa bekleyen, yoksa en son kayıt */
+const plusOf = (id) => { const l = subsAll().filter((s) => s.kind === "plus" && s.userId === id); return l.find(subOn) || l.find((s) => s.status === "new") || l[0] || null; };
+const plusOn = (id) => { const s = plusOf(id); return !!s && subOn(s); };
+const subsPending = () => subsAll().filter((s) => s.status === "new").length;
+const aboNote = `<p class="note info">Bu bir okul projesidir: fiyatlar örnektir, <strong>ödeme alınmaz</strong> ve kart bilgisi istenmez.</p>`;
+const liste = (l) => `<ul class="pl">${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+
+/* ---------- Herkese açık "Paketler" sayfası (#paketler) ---------- */
+function plansPage() {
+  const u = me(); const secili = ORG_PLANS[S.filters.aboPlan] ? S.filters.aboPlan : "standart";
+  return `<div class="abo">
+    ${crumbs(`<a href="#">Ana sayfa</a>`, "Paketler")}
+    <div class="stack" style="gap:8px"><h1>Paketler</h1><p class="muted">Burs aramak ve başvurmak öğrenciye her zaman ücretsiz. Kurum paketleri, bursunu buradan yönetmek isteyen kurumlar içindir.</p></div>
+    ${aboNote}
+    <section class="stack"><h2>Öğrenciler için</h2><div class="plans two">
+      <article class="plan"><h3>Öğrenci</h3>${fiyatYaz(0)}<p class="small muted">Her zaman ücretsiz</p>${liste(["Tüm bursları görme ve başvurma", "Uygunluk hesabı ve simülatör", "Takvim, belgeler ve bildirimler", "Başvuru takibi ve onay yazısı"])}${u ? "" : `<a class="btn" href="#" data-act="abo-kayit">Ücretsiz kayıt ol</a>`}</article>
+      <article class="plan"><h3>Öğrenci Plus</h3>${fiyatYaz(PLUS_FIYAT)}<p class="small muted">İsteğe bağlı ek kolaylıklar</p>${liste(["Ücretsiz paketteki her şey", "Bilgilerinle dolan niyet mektubu taslağı", "Özgeçmiş taslağı", "Burs mülakatına hazırlık soruları", `SMS ve e-posta hatırlatması <span class="pill">Yakında</span>`])}<button class="btn" data-act="abo-plus">${u && u.role === "citizen" ? "Öğrenci Plus'a git" : "Giriş yap ve iste"}</button></article>
+    </div></section>
+    <section class="stack"><h2>Kurumlar için</h2><p class="muted">Belediye, vakıf ve dernekler burs başvurularını tek yerden toplar, inceler ve sonuçlandırır.</p><div class="plans">
+      ${Object.entries(ORG_PLANS).map(([k, p]) => `<article class="plan ${p.one ? "one" : ""}"><div class="spread"><h3>${p.ad}</h3>${p.one ? `<span class="pill ok">Önerilen</span>` : ""}</div>${fiyatYaz(p.fiyat)}<p class="small muted">${p.alt}</p>${liste(p.m)}<button class="btn ${p.one ? "primary" : ""}" data-act="abo-sec" data-v="${k}">${p.ad} için talep gönder</button></article>`).join("")}
+    </div></section>
+    <section class="panel stack" id="abo-talep"><h2>Kurum talebi</h2>
+      ${ABO.sent ? `<div class="note info"><strong>Talebin alındı.</strong> Yönetici inceledikten sonra yazdığın adresten dönüş yapar.</div><div><button class="btn" data-act="abo-yeni">Yeni talep gönder</button></div>` : `
+      <form class="stack" data-form="abo-org"><div class="grid2">
+        <label>Paket<select id="ab-plan" name="plan">${Object.entries(ORG_PLANS).map(([k, p]) => `<option value="${k}" ${k === secili ? "selected" : ""}>${p.ad} (${p.fiyat ? tl(p.fiyat) + " / ay" : "ücretsiz"})</option>`).join("")}</select></label>
+        <label>Kurum adı<input id="ab-org" name="org" minlength="2" maxlength="120" required></label>
+        <label>Yetkili kişi<input id="ab-contact" name="contact" minlength="2" maxlength="120" required></label>
+        <label>E-posta<input id="ab-email" name="email" type="email" maxlength="120" required></label></div>
+        <label>Not (isteğe bağlı)<textarea id="ab-note" name="note" maxlength="500" placeholder="Örn. yılda kaç başvuru alıyorsunuz?"></textarea></label>
+        <div id="ab-err" class="small" role="alert" style="color:var(--bad)"></div>
+        <div class="row"><button class="btn primary" type="submit">Talep gönder</button><span class="small muted">Denemek için uydurma bilgiler yazabilirsin. Bilgileri yalnızca site yöneticisi görür.</span></div></form>`}
+    </section></div>`;
+}
+const landOrg = () => `<section class="land-sec"><div class="panel spread"><div class="stack" style="gap:4px"><h2>Kurumunuz burs mu veriyor?</h2><p class="muted">Başvuruları tek yerden toplayın, inceleyin ve sonuçlandırın.</p></div><a class="btn" href="#paketler">Paketlere bak</a></div></section>`;
+
+/* ---------- Öğrenci Plus ekranı ---------- */
+const MEKTUP_TUR = { ihtiyac: "İhtiyaç bursu", basari: "Başarı bursu", ilk: "Üniversiteye yeni başlayanlar" };
+function mektup(tur, u, p) {
+  const uni = p.school || "[okulun adı]", bol = p.dept || "[bölümün]", sinif = p.grade ? `${p.grade}. sınıf` : "[sınıfın]";
+  const govde = {
+    ihtiyac: `Ailemin geliri eğitim masraflarımı karşılamakta yetersiz kalıyor. [Durumunu bir iki cümleyle, abartmadan anlat: evde kaç kişi yaşıyor, kim çalışıyor, en zorlandığın masraf ne?]\n\nBurs alırsam desteği öncelikle [barınma / ulaşım / kitap] için kullanacağım. Böylece derslerime daha çok zaman ayırabileceğim.`,
+    basari: `${p.gpa ? `Not ortalamam ${String(p.gpa).replace(".", ",")}.` : "Not ortalamam [ortalaman]."} Derslerimin yanında [katıldığın bir proje, yarışma veya kulüp] ile ilgilendim. Bu çalışmada [tam olarak ne yaptığını ve sonucunu] öğrendim.\n\nBu burs, [bir sonraki hedefin: staj, proje, araştırma] için bana zaman ve kaynak sağlayacak.`,
+    ilk: `Bu yıl üniversiteye yeni başladım. Bu bölümü seçmemin nedeni [seni bu alana yönlendiren bir olay veya ilgi]. Yeni bir düzene alışırken [taşınma / yurt / ders malzemesi] gibi masraflar ailemi zorluyor.\n\nBurs alırsam ilk yılımda derslerime odaklanabileceğim. Hedefim [birinci sınıf sonunda ulaşmak istediğin somut bir şey].`,
+  }[tur];
+  return `Sayın Yetkili,\n\nBen ${fullName(u)}. ${uni}, ${bol} bölümünde ${sinif} öğrencisiyim. [Bursun adı] için başvurmak istiyorum.\n\n${govde}\n\nBaşvurumu değerlendirdiğiniz için teşekkür ederim.\n\nSaygılarımla,\n${fullName(u)}\n[Telefon] · [E-posta]`;
+}
+function ozgecmis(u, p) {
+  return `${fullName(u).toLocaleUpperCase("tr")}\n${[p.district, p.city].filter(Boolean).join(", ") || "[İlçe, il]"} · [Telefon] · [E-posta]\n\nKISACA\n[Kim olduğunu ve hedefini iki cümleyle yaz.]\n\nEĞİTİM\n${p.school || "[Okulun adı]"}, ${p.dept || "[Bölüm]"}${p.grade ? ` · ${p.grade}. sınıf` : ""}${p.gpa ? ` · Ortalama ${String(p.gpa).replace(".", ",")}` : ""}\n[Lisenin adı] · [Mezuniyet yılı]\n\nDENEYİM VE GÖNÜLLÜLÜK\n[Görev] · [Yer] · [Tarih]\n- [Ne yaptın, sonucu ne oldu?]\n\nPROJELER VE BAŞARILAR\n- [Proje, yarışma veya sertifika]\n\nBECERİLER\n[Yabancı dil ve seviyesi] · [Bilgisayar programları]\n\nREFERANS\n[Öğretmenin veya danışmanın adı, izin aldıktan sonra]`;
+}
+const MULAKAT = [
+  ["Kendinden kısaca bahseder misin?", "Bir dakikayı geçme. Okulun, ilgi alanın ve hedefin yeterli. Özgeçmişini baştan sona okuma."],
+  ["Bu bursa neden ihtiyacın var?", "Dürüst ve somut ol. Hangi masrafı karşılayacağını söyle. Belgelerindeki bilgilerle aynı şeyi anlat."],
+  ["Neden seni seçelim?", "Başkalarını kötüleme. Yaptığın bir işi ve ondan ne öğrendiğini örnek ver."],
+  ["Bölümünü neden seçtin?", "“Puanım yetti” yerine seni bu alana çeken bir olayı veya dersi anlat."],
+  ["Beş yıl sonra kendini nerede görüyorsun?", "Kesin plan şart değil. Bir yön söyle ve bugün bunun için ne yaptığını ekle."],
+  ["Zorlandığın bir durumu nasıl çözdün?", "Önce durumu, sonra ne yaptığını, en son sonucunu anlat. Küçük bir örnek de olur."],
+  ["Kurumumuz hakkında ne biliyorsun?", "Görüşmeden önce kurumun sitesini oku ve ilgini çeken bir çalışmasını not al."],
+  ["Bize sormak istediğin bir şey var mı?", "Mutlaka bir soru hazırla. Örneğin: “Bursiyerler için buluşma veya gönüllülük çalışmanız var mı?”"],
+];
+function vPlus(u) {
+  const s = plusOf(u.id), p = DB.profiles[u.id] || {};
+  const bas = `<div class="stack" style="gap:6px"><span class="eyebrow">Öğrenci Plus</span><h2>Burs başvurusuna hazırlık</h2></div>`;
+  if (!plusOn(u.id)) {
+    const bekle = s && s.status === "new";
+    return `${bas}${s && s.status === "rejected" ? `<div class="note">Son isteğin kabul edilmedi. İstersen yeniden gönderebilirsin.</div>` : s && !bekle ? `<div class="note">Öğrenci Plus süren doldu.</div>` : ""}
+    <section class="panel stack"><div class="spread"><h3>Plus ile neler gelir?</h3>${bekle ? `<span class="pill warn">İsteğin bekliyor</span>` : ""}</div>
+      ${liste(["<strong>Niyet mektubu:</strong> profilindeki bilgilerle dolan, düzenleyebileceğin üç taslak", "<strong>Özgeçmiş:</strong> bursa uygun sade bir taslak", "<strong>Mülakat:</strong> sık sorulan sorular ve cevap ipuçları", `<strong>SMS ve e-posta hatırlatması</strong> <span class="pill">Yakında</span>`])}
+      ${fiyatYaz(PLUS_FIYAT)}${aboNote}
+      <p class="small muted">Plus almasan da tüm bursları görür, uygunluğunu öğrenir ve başvurursun.</p>
+      <div>${ABO.off ? `<span class="small muted">Plus istekleri henüz açılmadı.</span>` : bekle ? `<span class="small muted">Yönetici onaylayınca bildirim gelir ve bu sayfa açılır.</span>` : `<button class="btn primary" data-act="abo-plus-iste" ${ABO.busy ? "disabled" : ""}>Öğrenci Plus iste</button>`}</div></section>`;
+  }
+  const tab = S.filters.plusTab || "mektup", tur = MEKTUP_TUR[S.filters.mektupTur] ? S.filters.mektupTur : "ihtiyac";
+  const tb = (k, l) => `<button class="${tab === k ? "on" : ""}" data-act="filter" data-k="plusTab" data-v="${k}">${l}</button>`;
+  const alan = (id, t) => `<textarea id="${id}" class="taslak" rows="18" aria-label="Taslak metin">${esc(t)}</textarea><div class="row"><button class="btn primary" data-act="abo-kopya" data-id="${id}">Metni kopyala</button><span class="small muted">Köşeli parantezli yerleri kendin doldur. Yazdıkların kaydedilmez; bitince kopyala.</span></div>`;
+  return `${bas}<div class="row"><span class="pill ok">Aktif</span><span class="small muted">Bitiş: ${fmtDate(s.until)}</span></div>
+    <div class="tabs">${tb("mektup", "Niyet mektubu")}${tb("cv", "Özgeçmiş")}${tb("mulakat", "Mülakat")}</div>
+    ${tab === "mulakat" ? `<section class="stack" style="gap:8px">${MULAKAT.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join("")}</section>`
+    : `<section class="panel stack">${tab === "cv" ? alan("pl-cv", ozgecmis(u, p)) : `<label>Mektup türü<select id="pl-tur" data-change="mektupTur">${Object.entries(MEKTUP_TUR).map(([k, l]) => `<option value="${k}" ${k === tur ? "selected" : ""}>${l}</option>`).join("")}</select></label>${alan("pl-mektup", mektup(tur, u, p))}`}</section>`}`;
+}
+
+/* ---------- Yönetici: Abonelikler ---------- */
+function vSubs() {
+  const l = [...subsAll()].sort((a, b) => (b.status === "new") - (a.status === "new") || subOn(b) - subOn(a) || b.at.localeCompare(a.at));
+  const on = l.filter(subOn), gelir = on.reduce((t, s) => t + planFiyat(s.plan), 0), f = S.filters.subF || "all";
+  const g = l.filter((s) => (f === "all" ? true : f === "new" ? s.status === "new" : f === "org" ? s.kind === "org" : s.kind === "plus"));
+  const chip = (k, t) => `<button class="btn sm ${f === k ? "primary" : ""}" data-act="filter" data-k="subF" data-v="${k}">${t}</button>`;
+  const ad = (s) => (s.kind === "org" ? s.org : s.userId && userById(s.userId) ? fullName(userById(s.userId)) : s.contact || "Silinmiş hesap");
+  const stat = (t, v, d) => `<div class="stat"><div class="eyebrow">${t}</div><div class="v">${v}</div>${d ? `<div class="small muted">${d}</div>` : ""}</div>`;
+  return `<div class="stack" style="gap:6px"><span class="eyebrow">Yönetici</span><h2>Abonelikler</h2><p class="muted">Kurum ve Öğrenci Plus taleplerini buradan onaylarsın.</p></div>
+  ${ABO.off ? `<div class="note"><strong>Veritabanı hazır değil.</strong> Supabase › SQL Editor'de abonelik.sql bir kez çalıştırılmalı.</div>` : ""}
+  <div class="stats">${stat("Bekleyen talep", subsPending())}${stat("Aktif kurum", on.filter((s) => s.kind === "org").length)}${stat("Aktif Öğrenci Plus", on.filter((s) => s.kind === "plus").length)}${stat("Tahmini aylık gelir", tl(gelir), "Örnek fiyatlarla; tahsilat yok")}</div>
+  <div class="row">${chip("all", "Tümü")}${chip("new", "Bekleyen")}${chip("org", "Kurumlar")}${chip("plus", "Öğrenci Plus")}</div>
+  ${g.length ? `<div class="list">${g.map((s) => { const acik = s.status === "new" || s.status === "active";
+    return `<div class="item sub-item"><div><strong>${esc(ad(s))}</strong><div class="sub"><span>${planAd(s.plan)} · ${planFiyat(s.plan) ? tl(planFiyat(s.plan)) + " / ay" : "ücretsiz"}</span>${s.kind === "org" ? `<span>${esc(s.contact)}</span><span>${esc(s.email)}</span>` : ""}<span>Talep: ${fmtDate(s.at)}</span>${s.status === "active" ? `<span>Bitiş: ${fmtDate(s.until)}</span>` : ""}</div>${s.note ? `<p class="small" style="margin:6px 0 0;overflow-wrap:anywhere">${esc(s.note)}</p>` : ""}</div>
+    <div class="row">${subPill(s)}${S.subDel === s.id ? `<button class="btn sm danger" data-act="abo-sil-evet" data-id="${s.id}">Evet, sil</button><button class="btn sm ghost" data-act="abo-sil-yok">Vazgeç</button>` : `<button class="btn sm ghost" data-act="abo-sil" data-id="${s.id}" style="color:var(--bad)">Sil</button>`}</div>
+    ${acik ? `<form class="sub-form" data-form="abo-onay" data-id="${s.id}">${s.kind === "org" ? `<label>Paket<select id="so-p-${s.id}" name="plan">${Object.entries(ORG_PLANS).map(([k, p]) => `<option value="${k}" ${k === s.plan ? "selected" : ""}>${p.ad}</option>`).join("")}</select></label>` : ""}<label>Bitiş tarihi<input id="so-u-${s.id}" name="until" type="date" min="${addDays(0)}" value="${s.until && daysLeft(s.until) >= 0 ? s.until : addDays(s.kind === "org" ? 365 : 30)}" required></label><button class="btn sm primary" type="submit">${s.status === "new" ? "Onayla" : "Güncelle"}</button><button class="btn sm danger" type="button" data-act="abo-kapat" data-id="${s.id}">${s.status === "new" ? "Reddet" : "Sonlandır"}</button></form>` : ""}</div>`; }).join("")}</div>` : `<div class="panel empty">${f === "all" ? `Henüz talep yok. <a href="#paketler">Paketler sayfasından</a> bir deneme talebi gönderebilirsin.` : "Bu filtrede kayıt yok."}</div>`}`;
+}
+
+/* ---------- İşlemler ---------- */
+const subRow = (r) => ({ id: r.id, cloud: true, kind: r.kind, plan: r.plan, userId: r.user_id, org: r.org, contact: r.contact, email: r.email, note: r.note, status: r.status, until: r.until ? String(r.until).slice(0, 10) : null, at: new Date(r.created_at).toISOString() });
+/** Yöneticinin değişikliği: bulutta sunucuya, yerelde tarayıcıya yazılır */
+async function subSave(id, ch, msg) {
+  const s = subsAll().find((x) => x.id === id); const u = me(); if (!s || !u || u.role !== "admin") return;
+  if (s.cloud) {
+    const { error } = await CLOUD.sb.from("subscriptions").update(ch).eq("id", id);
+    if (error) { toast(cloudMsg(error)); quietPull(); return; }
+    Object.assign(s, ch); saveLocal(); quietPull();
+  } else {
+    const old = s.status; Object.assign(s, ch); log("subscription", "subscription " + id, `${s.org || s.contact}: ${planAd(s.plan)}, ${SUB_ST[s.status][0]}`);
+    if (s.kind === "plus" && s.status !== old) notify(s.userId, s.status === "active" ? `Öğrenci Plus açıldı. Bitiş: ${fmtDate(s.until)}` : s.status === "rejected" ? "Öğrenci Plus isteğin kabul edilmedi." : "Öğrenci Plus sona erdi.", { type: "nav", id: "plus" });
+    save();
+  }
+  toast(msg); rerender();
+}
+function localSub(x, text) {
+  subsAll().unshift({ id: uid("s"), status: "new", until: null, org: "", contact: "", email: "", note: "", userId: null, at: new Date().toISOString(), ...x });
+  DB.users.filter((y) => y.role === "admin").forEach((a) => notify(a.id, text, { type: "nav", id: "subs" })); save();
+}
+async function plusIste() {
+  const u = me(); if (!u || u.role !== "citizen" || ABO.busy) return; const s = plusOf(u.id); if (s && (s.status === "new" || subOn(s))) return;
+  if (!u.cloud) { localSub({ kind: "plus", plan: "plus", userId: u.id, contact: fullName(u) }, `Yeni Öğrenci Plus isteği: ${fullName(u)}`); toast("İsteğin gönderildi"); return rerender(); }
+  ABO.busy = true; rerender();
+  try { const { error } = await CLOUD.sb.rpc("request_plus", {}); if (error) toast(cloudMsg(error)); else { await cloudPull().catch(() => {}); toast("İsteğin gönderildi"); } } catch (e) { toast(cloudMsg(e)); }
+  ABO.busy = false; rerender();
+}
+async function orgTalep(v, form) {
+  const x = { plan: v.plan, org: v.org.trim(), contact: v.contact.trim(), email: v.email.trim().toLowerCase(), note: (v.note || "").trim() };
+  if (!ORG_PLANS[x.plan] || x.org.length < 2 || x.contact.length < 2) return formErr("#ab-err", "Kurum adını ve yetkili kişiyi yaz.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.email)) return formErr("#ab-err", "Geçerli bir e-posta adresi yaz.");
+  if (CLOUD.on) {
+    setBusy(form, true, "Gönderiliyor…");
+    try { const { error } = await CLOUD.sb.rpc("request_org", { p_plan: x.plan, p_org: x.org, p_contact: x.contact, p_email: x.email, p_note: x.note }); setBusy(form, false); if (error) return formErr("#ab-err", cloudMsg(error)); } catch (e) { setBusy(form, false); return formErr("#ab-err", cloudMsg(e)); }
+    if (CLOUD.uid) quietPull();
+  } else localSub({ kind: "org", ...x }, `Yeni kurum abonelik talebi: ${x.org}`);
+  ABO.sent = true; rerender();
+}
+async function metinKopyala(id) {
+  const t = document.getElementById(id); if (!t) return;
+  try { await navigator.clipboard.writeText(t.value); } catch (e) { t.focus(); t.select(); try { document.execCommand("copy"); } catch (x) { return toast("Kopyalanamadı. Metni elle seçip kopyala."); } }
+  toast("Metin kopyalandı");
+}
+document.addEventListener("submit", (ev) => {
+  const f = ev.target, k = f.dataset.form; if (k !== "abo-org" && k !== "abo-onay") return; ev.preventDefault();
+  const v = Object.fromEntries(new FormData(f).entries());
+  if (k === "abo-org") return orgTalep(v, f);
+  const s = subsAll().find((x) => x.id === f.dataset.id); if (!s || !v.until) return;
+  const ch = { status: "active", until: v.until }; if (s.kind === "org" && ORG_PLANS[v.plan]) ch.plan = v.plan;
+  subSave(s.id, ch, s.status === "new" ? "Abonelik açıldı" : "Abonelik güncellendi");
+});
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest('[data-act^="abo-"]'); if (!t) return; ev.preventDefault();
+  const id = t.dataset.id, u = me();
+  const forma = () => { const e = $("#abo-talep"); if (e) { e.scrollIntoView({ behavior: "smooth", block: "start" }); const i = $("#ab-org"); if (i) i.focus({ preventScroll: true }); } };
+  switch (t.dataset.act) {
+    case "abo-kayit": S.loginTab = "register"; location.hash = ""; break;
+    case "abo-plus": if (u && u.role === "citizen") S.view = "plus"; else if (!u) S.loginTab = "login"; else { toast("Öğrenci Plus yalnızca öğrenci hesabında açılır."); break; } location.hash = ""; break;
+    case "abo-sec": S.filters.aboPlan = t.dataset.v; ABO.sent = false; { const sel = $("#ab-plan"); if (sel) sel.value = t.dataset.v; else rerender(); } forma(); break;
+    case "abo-yeni": ABO.sent = false; rerender(); forma(); break;
+    case "abo-plus-iste": plusIste(); break;
+    case "abo-kopya": metinKopyala(id); break;
+    case "abo-kapat": { const s = subsAll().find((x) => x.id === id); if (s) subSave(id, { status: s.status === "new" ? "rejected" : "ended" }, s.status === "new" ? "Talep reddedildi" : "Abonelik sonlandırıldı"); break; }
+    case "abo-sil": S.subDel = id; rerender(); break;
+    case "abo-sil-yok": S.subDel = null; rerender(); break;
+    case "abo-sil-evet": {
+      const s = subsAll().find((x) => x.id === id); S.subDel = null; if (!s || !u || u.role !== "admin") break;
+      if (s.cloud) { const { error } = await CLOUD.sb.from("subscriptions").delete().eq("id", id); if (error) { toast(cloudMsg(error)); break; } }
+      DB.subs = subsAll().filter((x) => x.id !== id); save(); toast("Kayıt silindi"); rerender(); break;
+    }
+  }
+});
+
+/* =========================================================
    SUPABASE BULUT BAĞLANTISI
    Yalnızca window.SDBR_CLOUD = { url, key } tanımlıysa ve
    supabase-js yüklendiyse çalışır (Netlify sürümü). Yerel
@@ -2005,7 +2210,7 @@ function cloudMsg(e) {
   if (m.includes("password") && /\d|weak|short/.test(m)) return "Şifre çok kısa veya çok kolay. Daha uzun bir şifre dene.";
   if (m.includes("email not confirmed")) return "Supabase'de e-posta onayı açık. Authentication › Sign In / Providers › Email › Confirm email kapatılmalı.";
   if (m.includes("rate limit") || m.includes("too many")) return "Çok fazla deneme yapıldı. Bir dakika sonra tekrar dene.";
-  if (code === "PGRST205" || code === "42P01" || code === "42703" || code === "PGRST204" || m.includes("bucket not found")) return "Veritabanı kurulumu güncel değil. Supabase › SQL Editor'de kurulum.sql çalıştırılmalı.";
+  if (code === "PGRST205" || code === "42P01" || code === "42703" || code === "PGRST204" || code === "PGRST202" || m.includes("bucket not found")) return "Veritabanı kurulumu güncel değil. Supabase › SQL Editor'de kurulum.sql çalıştırılmalı.";
   if (code === "42501" || m.includes("row-level security") || m.includes("permission denied")) return "Bu işlem için yetkin yok.";
   if (code === "P0001") return e.message;
   if (m.includes("mime") || m.includes("exceeded the maximum")) return "Dosya kabul edilmedi. PDF, JPG veya PNG, en fazla 10 MB olmalı.";
@@ -2035,7 +2240,7 @@ function dropLocalAccount(id) {
 function dropCloudData() {
   DB.users.filter((u) => u.cloud).map((u) => u.id).forEach(dropLocalAccount);
   DB.applications = DB.applications.filter((a) => !a.cloud); DB.payments = DB.payments.filter((p) => !p.cloud);
-  DB.guardians = DB.guardians.filter((g) => !g.cloud); DB.notifications = (DB.notifications || []).filter((n) => !n.cloud); DB.audit = DB.audit.filter((x) => !x.cloud);
+  DB.guardians = DB.guardians.filter((g) => !g.cloud); DB.notifications = (DB.notifications || []).filter((n) => !n.cloud); DB.audit = DB.audit.filter((x) => !x.cloud); DB.subs = subsAll().filter((x) => !x.cloud);
 }
 function renameUserId(from, to) {
   if (from === to) return;
@@ -2056,7 +2261,10 @@ async function cloudFetch() {
     ["apps", t("applications").order("submitted_at")], ["msgs", t("app_messages").order("at")], ["pays", t("payments").order("scheduled")],
     ["notes", t("notifications").order("at", { ascending: false }).limit(100)]];
   if (CLOUD.admin) q.push(["audit", t("audit_log").order("id", { ascending: false }).limit(300)]);
-  const res = await Promise.all(q.map(([, p]) => p)); const out = {};
+  const subs = t("subscriptions").order("created_at", { ascending: false }); // abonelik.sql çalışmadıysa site yine açılır
+  const [sub, ...res] = await Promise.all([subs, ...q.map(([, p]) => p)]); const out = {};
+  if (sub.error && netError(sub.error)) throw sub.error;
+  ABO.off = !!sub.error; out.subs = sub.data || [];
   res.forEach((r, i) => { if (r.error) throw r.error; out[q[i][0]] = r.data || []; });
   return out;
 }
@@ -2081,6 +2289,7 @@ function applyCloud(d) {
   d.pays.forEach((p) => { if (cloudAppById(p.app_id)) DB.payments.push({ id: p.id, cloud: true, appId: p.app_id, kind: p.kind, amount: p.amount == null ? null : Number(p.amount), scheduled: p.scheduled, paid: p.paid, iban: p.iban, delivery: p.delivery, status: p.status, by: toLocalId(p.by_id) }); });
   DB.notifications = d.notes.map((n) => ({ id: n.id, cloud: true, userId: toLocalId(n.user_id), text: n.body, link: n.link, at: isoAt(n.at), read: n.read })).concat(DB.notifications || []).sort((a, b) => b.at.localeCompare(a.at));
   if (d.audit) DB.audit = d.audit.map((x) => ({ id: "c" + x.id, cloud: true, userId: toLocalId(x.user_id), action: x.action, entity: x.entity, details: x.details, at: isoAt(x.at) })).concat(DB.audit).sort((a, b) => b.at.localeCompare(a.at));
+  DB.subs = (d.subs || []).map(subRow).concat(subsAll().filter((x) => !x.cloud));
   CLOUD.sent = {}; cloudRows().forEach((r) => (CLOUD.sent[r.key] = r.json));
 }
 
@@ -2164,7 +2373,7 @@ const schedulePull = () => { clearTimeout(pullTimer); pullTimer = setTimeout(qui
 function liveStart() {
   liveStop(); if (!CLOUD.sb.channel) return;
   const ch = (CLOUD.chan = CLOUD.sb.channel("canli-" + CLOUD.uid));
-  ["accounts", "staff", "guardian_links", "applications", "app_messages", "payments", "notifications"].forEach((table) => ch.on("postgres_changes", { event: "*", schema: "public", table }, schedulePull));
+  ["accounts", "staff", "guardian_links", "applications", "app_messages", "payments", "notifications", ...(ABO.off ? [] : ["subscriptions"])].forEach((table) => ch.on("postgres_changes", { event: "*", schema: "public", table }, schedulePull));
   ch.subscribe((st) => { if (CLOUD.chan !== ch) return; const was = CLOUD.live; CLOUD.live = st === "SUBSCRIBED"; if (CLOUD.live && !was) schedulePull(); else if (was !== CLOUD.live) liveRender(); });
 }
 function liveStop() { const ch = CLOUD.chan; CLOUD.chan = null; CLOUD.live = false; if (ch) { try { CLOUD.sb.removeChannel(ch); } catch (e) {} } }
@@ -2799,6 +3008,8 @@ const IC = {
   shield: I('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'),
   book: I('<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>'),
   logout: I('<path d="M15 4h4v16h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>'),
+  star: I('<path d="M12 3l2.7 5.8 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z"/>'),
+  card: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
   sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
 };
 const markSVG = logoSVG(40);
@@ -2809,11 +3020,11 @@ const markSVG = logoSVG(40);
 function navFor(role) {
   if (role === "citizen" || role === "guardian") return [
     ["home", "Ana sayfa", IC.home], ["supports", "Destekler", IC.grid], ["simulator", "Simülatör", IC.sliders], ["apps", "Başvurularım", IC.file], ["calendar", "Takvim", IC.cal], ["wallet", "Belgelerim", IC.folder],
-    ["history", "Geçmiş yardımlar", IC.clock], ["profile", "Profil", IC.user], ["account", "Hesap", IC.gear]];
+    ["history", "Geçmiş yardımlar", IC.clock], ["profile", "Profil", IC.user], ...(role === "citizen" ? [["plus", "Öğrenci Plus", IC.star]] : []), ["account", "Hesap", IC.gear]];
   if (role === "staff") return [["queue", "Başvurular", IC.inbox], ["payments", "Ödemeler", IC.clock], ["account", "Hesap", IC.gear]];
   if (role === "admin") return [
     ["dash", "Panel", IC.chart], ["reports", "Raporlar", IC.pie], ["queue", "Başvurular", IC.inbox], ["programs", "Programlar", IC.list],
-    ["staff", "Personel", IC.users], ["users", "Kullanıcılar", IC.user], ["newusers", "Yeni kullanıcılar", IC.userplus], ["audit", "Denetim", IC.shield], ["account", "Hesap", IC.gear]];
+    ["staff", "Personel", IC.users], ["users", "Kullanıcılar", IC.user], ["newusers", "Yeni kullanıcılar", IC.userplus], ["subs", "Abonelikler", IC.card], ["audit", "Denetim", IC.shield], ["account", "Hesap", IC.gear]];
   return [];
 }
 function defaultView(role) { return { citizen: "home", guardian: "home", staff: "queue", admin: "dash" }[role]; }
@@ -2827,6 +3038,7 @@ function render() {
   const scrollY = window.scrollY;
   if (route === "programlar") { app.innerHTML = topbar() + catalogPage() + siteFooter(); }
   else if (route === "yardim") { app.innerHTML = topbar() + helpPage() + siteFooter(); }
+  else if (route === "paketler") { app.innerHTML = topbar() + plansPage() + siteFooter(); }
   else if (route.startsWith("dogrula")) { app.innerHTML = topbar() + verifyPage(); }
   else if (!me()) { app.innerHTML = topbar() + loginPage(); }
   else {
@@ -2852,6 +3064,7 @@ function topbar() {
     <span class="grow"></span>
     ${route === "programlar" ? "" : `<a class="btn sm ghost" href="#programlar" title="Burs ve sigortalar">${IC.grid}<span class="hide-sm">Burs ve sigortalar</span></a>`}
     ${route === "yardim" ? "" : `<a class="btn sm ghost" href="#yardim" title="Yardım ve SSS">${IC.help}<span class="hide-sm">Yardım</span></a>`}
+    ${route === "paketler" || u ? "" : `<a class="btn sm ghost only-lg" href="#paketler">${IC.card}<span class="hide-sm">Paketler</span></a>`}
     ${tourBtn()}${themeBtn()}${u ? bellBtn() : ""}
     ${route ? `<a class="btn sm" href="#" title="${u ? "Uygulamaya dön" : "Girişe dön"}">${IC.home}<span class="hide-sm">${u ? "Uygulamaya dön" : "Girişe dön"}</span></a>` : ""}
     ${u && !route ? `<div class="who"><span class="nm">${esc(fullName(u))}</span><span class="pill info">${ROLE_LABEL[u.role]}</span><button class="btn sm" data-act="logout" title="Çıkış yap">${IC.logout}<span class="hide-sm">Çıkış</span></button></div>` : ""}
@@ -2861,11 +3074,11 @@ function sideNav(u) {
   const items = navFor(u.role);
   const pending = u.role === "staff" || u.role === "admin" ? DB.applications.filter((a) => ["submitted", "under_review"].includes(a.status)).length : 0;
   return `<div class="navhead">${ROLE_LABEL[u.role]} menüsü</div>` + items.map(([k, l, ic]) =>
-    `<button class="nav ${S.view === k ? "on" : ""}" data-act="nav" data-v="${k}">${ic}<span>${l}</span>${k === "queue" && pending ? `<span class="cnt">${pending}</span>` : ""}${k === "newusers" && regRecent() ? `<span class="cnt">${regRecent()}</span>` : ""}</button>`).join("");
+    `<button class="nav ${S.view === k ? "on" : ""}" data-act="nav" data-v="${k}">${ic}<span>${l}</span>${k === "queue" && pending ? `<span class="cnt">${pending}</span>` : ""}${k === "newusers" && regRecent() ? `<span class="cnt">${regRecent()}</span>` : ""}${k === "subs" && subsPending() ? `<span class="cnt">${subsPending()}</span>` : ""}</button>`).join("");
 }
 function viewBody(u) {
   const v = S.view;
-  const map = { simulator: vSimulator, newusers: vNewUsers, calendar: vCalendar, wallet: vWallet, home: vHome, supports: vSupports, apps: vApps, history: vHistory, profile: vProfile, account: vAccount, queue: vQueue, payments: vPayments, dash: vDash, reports: vReports, programs: vPrograms, staff: vStaff, users: vUsers, audit: vAudit };
+  const map = { simulator: vSimulator, newusers: vNewUsers, plus: vPlus, subs: vSubs, calendar: vCalendar, wallet: vWallet, home: vHome, supports: vSupports, apps: vApps, history: vHistory, profile: vProfile, account: vAccount, queue: vQueue, payments: vPayments, dash: vDash, reports: vReports, programs: vPrograms, staff: vStaff, users: vUsers, audit: vAudit };
   return (map[v] || vHome)(u);
 }
 
@@ -2904,6 +3117,7 @@ function loginPage() {
   <div class="land-body">
     ${landCats()}
     ${landLists()}
+    ${landOrg()}
   </div></div>${siteFooter()}`;
 }
 
@@ -3212,6 +3426,7 @@ function auditEntity(e) {
   const [, kind, id] = m;
   if (kind === "application") { const a = DB.applications.find((x) => x.id === id); return a ? `Başvuru: ${esc(progById(a.programId)?.name || "—")}<br><span class="muted small">${esc(fullName(userById(a.citizenId)))}</span>` : "Başvuru (silinmiş)"; }
   if (kind === "program") { const p = progById(id); return p ? `Program: ${esc(p.name)}` : `Program #${esc(id)} (silinmiş)`; }
+  if (kind === "subscription") { const x = subsAll().find((y) => y.id === id); return x ? `Abonelik: ${esc(x.org || x.contact)}` : "Abonelik (silinmiş)"; }
   if (kind === "user") return `Hesap: ${esc(fullName(userById(id)))}`;
   if (kind === "payment") { const p = DB.payments.find((x) => x.id === id); const a = p && DB.applications.find((x) => x.id === p.appId); return a ? `Ödeme: ${esc(progById(a.programId)?.name || "—")}` : "Ödeme"; }
   return esc(e);
