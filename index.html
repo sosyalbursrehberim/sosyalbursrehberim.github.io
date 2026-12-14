@@ -260,6 +260,7 @@ table.cmp td{font-size:.84rem}
 .rp-two{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
 .chart-card{gap:12px}
 .trbars{display:grid;gap:12px}.trbars>div{display:grid;gap:5px}.trbars b{white-space:nowrap}.trbars .trk{height:14px;border-radius:4px;background:var(--line);overflow:hidden}.trbars i{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+.cat-group{gap:12px}.cat-group+.cat-group{margin-top:32px}.cat-group h2{font-size:1.35rem}
 .rp-view{max-width:420px}.rp-view button{min-height:42px}
 .viz-wrap{overflow-x:auto;min-width:0}
 svg.viz{display:block;width:100%;min-width:520px;height:auto;font-family:var(--f-body)}
@@ -831,7 +832,7 @@ function valueHero(m) {
   const byType = {}; items.forEach((x) => (byType[x.p.type] = (byType[x.p.type] || 0) + x.v));
   const campaigns = m.ready.filter((x) => x.p.external).length;
   return `<section class="value-hero">
-    <div class="stack" style="gap:4px"><span class="eyebrow">Yıllık tahmini kazancın</span>
+    <div class="stack" style="gap:4px"><span class="eyebrow">Yıllık tahmini kazancın · deneme programları</span>
       <div class="vh-num">≈ ${tl(Math.round(total / 100) * 100)}</div>
       <p class="small">Kriterlerini sağladığın ve henüz başvurmadığın ${items.length} destekten bir yılda alabileceğin yaklaşık tutar.${campaigns ? ` Buna ${campaigns} öğrenci kampanyasındaki indirimler dahil değil.` : ""}</p></div>
     <div class="vh-break">${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="vh-row"><span>${PROGRAM_TYPES[k] || k}</span><strong>${tl(v)}</strong></div>`).join("")}</div>
@@ -974,7 +975,7 @@ function progUsage(p) {
   return { quota, used, pct: Math.round((used / quota) * 100), budget: quota * val, spent: used * val };
 }
 function usageBars(p, compact) {
-  const g = progUsage(p); if (!g) return compact ? "" : `<span class="small muted">Kampanya · kontenjan yok</span>`;
+  const g = progUsage(p); if (!g) return compact ? "" : `<span class="small muted">${p.real ? "Başvurusu kurumun sitesinde" : "Kampanya · kontenjan yok"}</span>`;
   const cls = g.pct >= 90 ? "hi" : g.pct >= 70 ? "mid" : "";
   return `<div class="usage ${compact ? "compact" : ""}">
     <div class="ub"><span>Kontenjan</span><div class="track"><div class="fill ${cls}" style="width:${g.pct}%"></div></div><span class="n">${g.used.toLocaleString("tr-TR")} / ${g.quota.toLocaleString("tr-TR")}</span></div>
@@ -1106,6 +1107,7 @@ const FAQ = [
     ["Kişi başı gelir nasıl hesaplanıyor?", "Hanenin aylık toplam net geliri hanedeki kişi sayısına bölünür. Örneğin 24.000 ₺ gelir ve 4 kişi için kişi başı gelir 6.000 ₺’dir."],
     ["“Yıllık tahmini kazanç” kesin mi?", "Hayır. Kriterlerini sağladığın ve henüz başvurmadığın desteklerin bir yıllık yaklaşık değeridir; başvurunun onaylanacağı anlamına gelmez."]]],
   ["Başvuru", [
+    ["Gerçek burs ile deneme programı arasındaki fark ne?", "Gerçek bursların bilgileri kurumların resmî sayfalarından alındı; başvuru kurumun kendi sitesinden yapılır ve sonucu bu sitede görünmez. Deneme programlarının kurumları kurgusaldır; başvuru, belge ve onay adımlarını denemek içindir, gerçek ödeme yapılmaz."],
     ["Başvurum hangi aşamada?", "Başvurularım sayfasında her başvurunun aşamaları tarihleriyle görünür: Alındı → İnceleniyor → (Eksik belge) → Sonuç. Durum değişince bildirim gelir."],
     ["Eksik belge istendi, ne yapmalıyım?", "Başvuruyu aç; personel notunda neyin eksik olduğu yazar. İlgili belgenin yanındaki “Yeniden yükle” ile yeni dosyayı yükle, başvuru tekrar incelemeye girer. Sorun olursa başvurunun içindeki mesaj alanından personele yaz."],
     ["Başvurum reddedildi, itiraz edebilir miyim?", "Red gerekçesi başvurunun içinde yazar. Gerekçe yanlış bir beyandan kaynaklanıyorsa profilini düzeltip program açıkken yeniden başvurabilirsin."]]],
@@ -1661,12 +1663,12 @@ const openProgs = () => DB.programs.filter((p) => p.active && daysLeft(p.end) >=
 function landMatches(q) {
   const t = q.trim().toLocaleLowerCase("tr"); if (t.length < 2) return [];
   return openProgs().filter((p) => `${p.name} ${p.inst} ${PROGRAM_TYPES[p.type]} ${p.benefit || ""} ${p.desc}`.toLocaleLowerCase("tr").includes(t))
-    .sort((a, b) => b.name.toLocaleLowerCase("tr").includes(t) - a.name.toLocaleLowerCase("tr").includes(t) || a.name.localeCompare(b.name, "tr"));
+    .sort((a, b) => progGroup(a) - progGroup(b) || b.name.toLocaleLowerCase("tr").includes(t) - a.name.toLocaleLowerCase("tr").includes(t) || a.name.localeCompare(b.name, "tr"));
 }
 function landSug(q) {
   if (q.trim().length < 2) return "";
   const l = landMatches(q);
-  return l.length ? l.slice(0, 5).map((p) => `<button type="button" class="ls-row" data-act="land-prog" data-id="${p.id}"><span><strong>${esc(p.name)}</strong><span class="small muted">${esc(p.inst)}</span></span><span class="pill">${PROGRAM_TYPES[p.type]}</span></button>`).join("") + (l.length > 5 ? `<button type="submit" class="ls-all">${l.length} sonucun hepsini göster</button>` : "")
+  return l.length ? l.slice(0, 5).map((p) => `<button type="button" class="ls-row" data-act="land-prog" data-id="${p.id}"><span><strong>${esc(p.name)}</strong><span class="small muted">${esc(p.inst)}</span></span><span class="pill ${isTrial(p) ? "warn" : ""}">${p.real ? "Gerçek burs" : isTrial(p) ? "Deneme" : PROGRAM_TYPES[p.type]}</span></button>`).join("") + (l.length > 5 ? `<button type="submit" class="ls-all">${l.length} sonucun hepsini göster</button>` : "")
     : `<div class="ls-none small muted">“${esc(q.trim())}” için açık program bulunamadı. Daha kısa bir kelime dene, örneğin “burs” veya “kira”.</div>`;
 }
 function openCatalog(cat, q) {
@@ -1684,19 +1686,18 @@ function landCats() {
   return `<section class="land-sec"><h2>Destek türleri</h2><div class="land-cats">${LAND_CATS.filter(([k]) => n[k]).map(([k, l, d, ic]) => `<button class="lcat" data-act="land-cat" data-v="${k}"><span class="lic">${ic}</span><span class="lt"><strong>${l}</strong><span class="small muted">${d}</span></span><span class="ln">${n[k]}</span></button>`).join("")}</div></section>`;
 }
 function landLists() {
-  const own = openProgs().filter((p) => !p.external);
-  const soon = [...own].sort((a, b) => a.end.localeCompare(b.end)).slice(0, 5);
-  const top = own.filter((p) => progValue(p)).sort((a, b) => progValue(b) - progValue(a)).slice(0, 5);
+  const real = [9001, 9007, 9009, 9011, 9002, 9013].map(progById).filter((p) => p && p.active);
+  const soon = openProgs().filter(isTrial).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 6);
   return `<section class="land-sec land-two">
-    <div class="stack"><h2>Son başvurusu yaklaşanlar</h2><div class="list">${soon.map((p) => landRow(p, `<span class="${dlCls(p)}">${daysLeft(p.end)} gün</span><span class="small muted">${fmtDate(p.end)}</span>`)).join("")}</div></div>
-    <div class="stack"><h2>Yıllık tutarı en yüksek olanlar</h2><div class="list">${top.map((p) => landRow(p, `<strong>≈ ${tl(progValue(p))}</strong><span class="small muted">${PROGRAM_TYPES[p.type]}</span>`)).join("")}</div></div>
+    <div class="stack"><div class="spread"><h2>Gerçek burslar</h2><button class="btn sm" data-act="real-all">Hepsi (${DB.programs.filter((p) => p.real && p.active).length})</button></div><div class="list">${real.map((p) => landRow(p, `<strong>${esc(p.short)}</strong><span class="small muted">${dlText(p)}</span>`)).join("")}</div></div>
+    <div class="stack"><div class="spread"><h2>Deneme programları</h2><span class="pill warn">Kurgusal</span></div><div class="list">${soon.map((p) => landRow(p, `<span class="${dlCls(p)}">${daysLeft(p.end)} gün</span><span class="small muted">${fmtDate(p.end)}</span>`)).join("")}</div></div>
   </section>`;
 }
 function siteFooter() {
   return `<footer class="foot"><div class="in">
     <div class="foot-logo">${logoSVG(112)}<div><div class="fl-a">SBR</div><div class="fl-b">SOSYAL BURS REHBERİM</div></div></div>
     <nav aria-label="Alt menü"><a href="#programlar">Burs ve sigortalar</a><a href="#yardim">Yardım ve SSS</a><a href="#dogrula">Belge doğrula</a></nav>
-    <p class="small">Okul projesi olarak hazırlandı. Kişiler ve burs/yardım kurumları kurgusaldır.</p>
+    <p class="small">Okul projesi olarak hazırlandı. “Gerçek burs” bilgileri kurumların resmî sayfalarından alındı; bu site o kurumlarla bağlantılı değildir. Kişiler ve “Deneme programı” etiketli kurumlar kurgusaldır.</p>
   </div></footer>`;
 }
 const crumbs = (...parts) => `<nav class="crumbs" aria-label="Sayfa yolu">${parts.map((x, i) => (i < parts.length - 1 ? x : `<span aria-current="page">${x}</span>`)).join('<span aria-hidden="true">›</span>')}</nav>`;
@@ -1767,6 +1768,88 @@ function vTurkiye() {
   <section class="panel stack" style="gap:8px"><h3>Kaynaklar</h3>
     <ol class="small" style="margin:0;padding-left:20px;display:grid;gap:6px">${Object.values(TR_SRC).map((s) => `<li><a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.name}</a></li>`).join("")}</ol>
     <p class="small muted">Burs alanların illere göre dağılımı bu kaynaklarda yer almadığı için harita gösterilmiyor. Rakamlar kendiliğinden güncellenmez; yeni rapor çıkınca elle değiştirilir.</p></section>`;
+}
+
+/* =========================================================
+   GERÇEK BURSLAR: kurumların resmî sayfalarından elle alınmış bilgiler.
+   Başvuru bu sitede alınmaz; düğme kurumun kendi sayfasına gider.
+   Yeni dönem açılınca aşağıdaki "son" ve tutarlar elle güncellenir.
+   son: [başlangıç, bitiş] · conds: sitenin profilden kontrol edemediği şartlar
+   haber: tutar/tarih kurum sayfasında bulunamayıp haberden alındıysa true
+   ========================================================= */
+const REAL_CHECKED = "2026-12-14";
+const R_ = (field, op, value) => ({ field, op, value, required: true });
+const LEV = (...v) => R_("education_status", "in", v);
+const GSB_RAPOR = "https://sgb.gsb.gov.tr/Public/Edit/images/SGB/012014/2026%20Mali%20Durum%20ve%20Beklentiler%20Raporu%20F02.pdf";
+const REAL_PROGRAMS = [
+  { id: 9001, name: "KYK Bursu ve Öğrenim Kredisi", inst: "Gençlik ve Spor Bakanlığı", short: "4.000–12.000 ₺ / ay", benefit: "Aylık 4.000 ₺ (ön lisans ve lisans), 8.000 ₺ (yüksek lisans), 12.000 ₺ (doktora)",
+    desc: "Devletin üniversite öğrencilerine verdiği burs. Burs çıkmayan uygun öğrencilere mezuniyetten sonra geri ödenen öğrenim kredisi verilir.", url: "https://kygm.gsb.gov.tr/", son: [null, "2026-10-16"], haber: "Başvuru tarihi basın haberinden alındı; aylık tutar Bakanlığın Temmuz 2026 raporundan.", extraUrl: [GSB_RAPOR, "Tutarın kaynağı, s. 98"],
+    rules: [LEV("associate", "bachelor", "master", "phd")], conds: ["Aynı anda hem burs hem kredi alınmaz"], docs: "Başvuru e-Devlet üzerinden yapılır." },
+  { id: 9002, name: "VGM Yükseköğrenim Bursu", inst: "Vakıflar Genel Müdürlüğü", short: "4.000 ₺ / ay", benefit: "Aylık 4.000 ₺ × 8 ay (Ekim–Mayıs)",
+    desc: "İhtiyaç sahibi ön lisans ve lisans öğrencilerine verilen karşılıksız burs.", url: "https://www.vgm.gov.tr/sayfalar/burs-basvurulari", son: ["2026-10-22", "2026-10-31"],
+    rules: [LEV("associate", "bachelor")], conds: ["T.C. vatandaşı olmak", "KYK bursu veya başka bir kamu bursu almamak (KYK kredisi engel değil)", "Asgari ücret ve üzeri düzenli gelirin olmaması", "Okulu uzatmamış olmak"], docs: "Gerekirse kurum ek belge ister." },
+  { id: 9003, name: "VGM Ortaöğrenim Eğitim Yardımı", inst: "Vakıflar Genel Müdürlüğü", short: "1.750 ₺ / ay", benefit: "Aylık 1.750 ₺ × 9 ay (Ekim–Haziran)",
+    desc: "Devlet okullarında okuyan ilkokul, ortaokul ve lise öğrencilerine eğitim yardımı.", url: "https://www.vgm.gov.tr/sayfalar/burs-basvurulari", son: ["2026-10-06", "2026-10-20"],
+    rules: [LEV("high_school")], conds: ["T.C. vatandaşı olmak ve devlet okulunda okumak", "Kardeşin aynı yardımı almıyor olması", "Başka bir kamu bursu almamak"], docs: "" },
+  { id: 9004, name: "MEB Bursluluk Sınavı (İOKBS)", inst: "Millî Eğitim Bakanlığı", short: "Sınavla", benefit: "Sınavı kazananlara devlet bursu. Güncel tutar için Bakanlığın sayfasına bak",
+    desc: "Ortaokul öğrencileriyle lisenin hazırlık, 9, 10 ve 11. sınıflarının girebildiği bursluluk sınavı. 2026 sınavı 26 Nisan'da yapıldı.", url: "https://www.meb.gov.tr/2026-ilkogretim-ve-ortaogretim-kurumlari-bursluluk-sinavi-basvuru-ve-uygulama-kilavuzu-yayimlandi/haber/39719/tr", son: ["2026-02-09", "2026-03-11"],
+    rules: [LEV("high_school"), R_("per_capita_income", "lte", 20833)], conds: ["Yıllık gelir kişi başı en fazla 250.000 ₺ (ayda yaklaşık 20.833 ₺)", "T.C. veya KKTC vatandaşı olmak", "Lise son sınıfta olmamak", "Sınavda yeterli sıralamaya girmek"], docs: "Ailenin 2025 gelir beyannamesi. Başvuru okul müdürlüğünden yapılır." },
+  { id: 9005, name: "TÜBİTAK 2205 Lisans Bursu", inst: "TÜBİTAK", short: "6.000–19.500 ₺ / ay", benefit: "YKS sıralamasına göre aylık 6.000–19.500 ₺, yılda 12 ay",
+    desc: "Temel bilimler ile sosyal ve beşerî bilimleri seçen başarılı lisans öğrencilerine burs. Olimpiyat dereceleri için ayrı tutarlar var.", url: "https://tubitak.gov.tr/tr/burslar/lisans-onlisans/burs-programlari/2205-lisans-burs-programi", son: ["2026-10-05", "2026-10-27"],
+    rules: [LEV("bachelor")], conds: ["YKS'de ilk 25.000'e girmek veya bilim olimpiyatı derecesi", "Belirlenen bölümlerden birinde okumak: matematik, fizik, kimya, biyoloji, tarih, felsefe, sosyoloji gibi", "Daha önce lisans bitirmemiş olmak", "Ara sınıflarda en az 2,50 ortalama", "T.C. vatandaşı veya Mavi Kart sahibi olmak"], docs: "Bilgiler sistemden çekilir; genelde belge yüklenmez." },
+  { id: 9006, name: "TÜBİTAK 2210-A Yüksek Lisans Bursu", inst: "TÜBİTAK", short: "16.500 ₺ / ay", benefit: "Aylık 16.500 ₺ tam burs (kısmi 4.750 ₺), en fazla 24 ay",
+    desc: "Türkiye'de tezli yüksek lisans yapan öğrencilere genel burs.", url: "https://tubitak.gov.tr/tr/burslar/lisansustu/egitim-burs-programlari/2210-a-yurt-ici-genel-yuksek-lisans-burs-programi", son: ["2026-10-05", "2026-10-27"],
+    rules: [LEV("master")], conds: ["Son 5 yılda ALES'ten en az 80", "İngilizce sınavından (YDS, YÖKDİL vb.) en az 80", "En geç 3. dönemde olmak", "Tezsiz programda olmamak", "T.C. vatandaşı veya Mavi Kart sahibi olmak"], docs: "Bilgiler sistemden çekilir; genelde belge yüklenmez." },
+  { id: 9007, name: "TÜBİTAK 2211-A Doktora Bursu", inst: "TÜBİTAK", short: "32.500 ₺ / ay", benefit: "Aylık 32.500 ₺ tam burs (kısmi 8.500 ₺), en fazla 48 ay",
+    desc: "Türkiye'de doktora yapan öğrencilere genel burs. Bütünleşik doktorada süre 60 aydır.", url: "https://tubitak.gov.tr/tr/burslar/lisansustu/egitim-burs-programlari/2211-a-yurt-ici-genel-doktora-burs-programi", son: ["2026-10-05", "2026-10-27"],
+    rules: [LEV("phd")], conds: ["Son 5 yılda ALES'ten en az 80", "İngilizce sınavından (YDS, YÖKDİL vb.) en az 80", "En geç 6. dönemde olmak (bütünleşik doktorada 8.)", "T.C. vatandaşı veya Mavi Kart sahibi olmak"], docs: "Bilgiler sistemden çekilir; genelde belge yüklenmez." },
+  { id: 9008, name: "TÜBİTAK STAR Stajyer Araştırmacı Bursu", inst: "TÜBİTAK", short: "6.000 ₺ / ay", benefit: "Aylık 6.000 ₺, en fazla 6 ay",
+    desc: "Desteklenen araştırma projelerinde görev alan lisans öğrencilerine burs (2247-C).", url: "https://tubitak.gov.tr/tr/burslar/lisans-onlisans/burs-programlari/2247-c-stajyer-arastirmaci-burs-programi-star", son: ["2026-11-02", "2026-11-16"],
+    rules: [LEV("bachelor"), R_("grade_level", "gte", 2), R_("gpa", "gte", 2)], conds: ["TYT'de ilk 300.000'e girmiş olmak", "Ortalama ve TYT sırasından hesaplanan puanın en az 3,50 olması", "Mezuniyete en az 6 ay kalmış olması", "T.C. vatandaşı veya Mavi Kart sahibi olmak"], docs: "ARBİS kaydı gerekir." },
+  { id: 9009, name: "TEV Üniversite Eğitim Bursu", inst: "Türk Eğitim Vakfı", short: "8.000 ₺ / ay", benefit: "Aylık 8.000 ₺ × 9 ay (Ekim–Haziran)",
+    desc: "Maddi desteğe ihtiyacı olan, devlet üniversitesinde okuyan ön lisans ve lisans öğrencilerine burs.", url: "https://www.tev.org.tr/burs/tr/39/Universite-Egitim-Bursu", son: ["2026-09-14", "2026-10-08"],
+    rules: [LEV("associate", "bachelor"), R_("age", "lte", 25), R_("gpa", "gte", 2.5)], conds: ["Devlet üniversitesinde örgün öğretimde okumak", "YKS ile yerleşmiş olmak", "Gelirin ve mal varlığının desteğe uygun olması", "Ortalama şartı ara sınıflar içindir; birinci sınıfta aranmaz", "T.C. vatandaşı olmak"], docs: "Başvuru, vakfın Obigenç uygulamasından yapılır." },
+  { id: 9010, name: "TEV Mesleki Ortaöğretim Bursu", inst: "Türk Eğitim Vakfı", short: "3.500 ₺ / ay", benefit: "Aylık 3.500 ₺ × 9 ay (Ekim–Haziran)",
+    desc: "Devlet okullarındaki meslek lisesi öğrencilerine burs.", url: "https://www.tev.org.tr/burs/tr/38/Mesleki-Ortaogretim-Bursu", son: ["2026-09-01", "2026-10-08"],
+    rules: [LEV("high_school"), R_("age", "lte", 17)], conds: ["Meslek, güzel sanatlar, spor veya sağlık lisesinde okumak", "Gelirin ve mal varlığının desteğe uygun olması", "T.C. vatandaşı olmak"], docs: "" },
+  { id: 9011, name: "ÇYDD Üniversite Bursu", inst: "Çağdaş Yaşamı Destekleme Derneği", short: "5.000 ₺ / ay", benefit: "Aylık 5.000 ₺ × 10 ay (Eylül–Haziran)",
+    desc: "Devlet üniversitelerinde okuyan, maddi desteğe ihtiyacı olan başarılı öğrencilere burs.", url: "https://www.cydd.org.tr/sayfa/burs-basvurusu-katilim-kosullari-33/", son: ["2026-09-14", "2026-09-20"],
+    rules: [LEV("associate", "bachelor")], conds: ["Devlet üniversitesinde okumak (vakıf üniversitesi kabul edilmez)", "Başka yerden birden fazla burs almamak", "Maddi ihtiyaç ve başarı", "T.C. vatandaşı olmak"], docs: "" },
+  { id: 9012, name: "ÇYDD Lise Bursu", inst: "Çağdaş Yaşamı Destekleme Derneği", short: "2.500 ₺ / ay", benefit: "Aylık 2.500 ₺ × 10 ay (Eylül–Haziran)",
+    desc: "Devlet liselerinde okuyan, maddi desteğe ihtiyacı olan başarılı öğrencilere burs.", url: "https://www.cydd.org.tr/sayfa/burs-basvurusu-katilim-kosullari-33/", son: ["2026-09-14", "2026-09-20"],
+    rules: [LEV("high_school")], conds: ["Devlet okulunda okumak", "Maddi ihtiyaç ve başarı", "T.C. vatandaşı olmak"], docs: "" },
+  { id: 9013, name: "TOG Gençlik Bursu", inst: "Toplum Gönüllüleri Vakfı", short: "4.500 ₺ / ay", benefit: "Aylık 4.500 ₺ × 9 ay (Kasım–Temmuz)",
+    desc: "Üniversite öğrencilerine burs. Bursiyerler ayda en az 16 saat gönüllü çalışmaya katılır.", url: "https://www.tog.org.tr/burs-basvurusu", son: [null, "2026-10-02"],
+    rules: [LEV("associate", "bachelor")], conds: ["Ara sınıflarda 17–25 yaş arasında olmak", "Vakıf üniversitesinde okuyanların %100 burslu olması", "Bursun devamı için en az 2,00 ortalama"], docs: "Öğrenci belgesi, transkript veya YKS yerleştirme belgesi, nüfus kayıt örneği, gelir belgeleri." },
+  { id: 9014, name: "Anadolu Vakfı Bursu", inst: "Anadolu Vakfı", short: "9 ay", benefit: "Ekim–Haziran arası 9 ay burs. Güncel tutar için vakfın sayfasına bak",
+    desc: "Tam zamanlı lisans okuyan, başarılı ve maddi desteğe ihtiyacı olan öğrencilere burs. Başvurular her yıl 1–30 Eylül arasında alınır.", url: "https://www.anadoluvakfi.org.tr/egitim/burs-programi-kapsami", son: ["2026-09-01", "2026-09-30"], next: "Her yıl 1–30 Eylül",
+    rules: [LEV("bachelor")], conds: ["Devlet üniversitesinde veya vakıf üniversitesinde %100 burslu okumak", "Maddi ihtiyaç ve başarı", "T.C. vatandaşı olmak"], docs: "" },
+  { id: 9015, name: "İBB Genç Üniversiteli Eğitim Desteği", inst: "İstanbul Büyükşehir Belediyesi", short: "20.000 ₺ / yıl", benefit: "Yıllık toplam 20.000 ₺",
+    desc: "Kendisi veya yakın ailesi İstanbul'da oturan üniversite öğrencilerine eğitim desteği.", url: "https://gencuniversiteli.ibb.istanbul/", son: ["2026-09-29", "2026-11-06"], haber: "Tutar ve tarihler basın haberlerinden alındı; şartlar İBB'nin sayfasından.",
+    rules: [LEV("associate", "bachelor", "master", "phd"), R_("age", "lte", 40)], conds: ["Kendisinin veya yakın ailesinin İstanbul'da oturması", "Ön lisans ve lisansta en fazla 30 yaş", "Ara sınıflarda en az 2,00 ortalama", "Devlet üniversitesinde veya vakıf üniversitesinde %100 burslu okumak", "Maddi ihtiyaç ve T.C. vatandaşlığı"], docs: "Öğrenci belgesi, transkript ve gelir belgeleri." },
+].map(({ rules, ...p }) => ({ ...p, real: true, external: true, ongoing: true, type: "scholarship", start: p.son[0] || p.son[1], end: "2099-12-31", active: true, criteria: { rules, required_documents: [] } }));
+
+/** Gerçek burslar koddan gelir: kayıtlı eski veriye de güncel hâlleri işlenir (yöneticinin aktif/pasif seçimi korunur) */
+function syncReal() {
+  const was = new Map(DB.programs.filter((p) => p.real).map((p) => [p.id, p.active]));
+  DB.programs = REAL_PROGRAMS.map((p) => ({ ...p, active: was.has(p.id) ? was.get(p.id) : true })).concat(DB.programs.filter((p) => !p.real));
+}
+const isTrial = (p) => !p.external;
+const progGroup = (p) => (p.real ? 0 : p.external ? 2 : 1);
+const PROG_GROUPS = [["Gerçek burslar", "Bilgiler kurumların resmî sayfalarından alındı. Başvuru kurumun kendi sitesinden yapılır."], ["Deneme programları", "Kurumları ve tutarları kurgusaldır. Başvuru, belge ve onay adımlarını denemek içindir."], ["Öğrenci kampanyaları", "Markaların kendi sitelerinde yürüttüğü gerçek öğrenci fiyatları."]];
+const realState = (p) => { const t = iso(new Date()); return t > p.son[1] ? "closed" : p.son[0] && t < p.son[0] ? "soon" : "open"; };
+const realSon = (p) => (p.son[0] ? `${fmtDate(p.son[0])} – ${fmtDate(p.son[1])}` : `son gün ${fmtDate(p.son[1])}`);
+const realPill = (p) => ({ closed: `<span class="pill">Başvuru kapalı</span>`, open: `<span class="pill ok">Başvuru açık · ${daysLeft(p.son[1])} gün</span>`, soon: `<span class="pill warn">${fmtDate(p.son[0])} açılıyor</span>` })[realState(p)];
+const realMeta = (p) => `<div class="small">${realState(p) === "closed" ? "Son başvuru dönemi" : "Başvuru dönemi"}: <strong>${realSon(p)}</strong>${realState(p) === "closed" ? `<br><span class="muted">${p.next ? `Yeni dönem: ${p.next}` : "Yeni dönemin tarihi resmî sayfada duyurulur."}</span>` : ""}</div>`;
+const realConds = (p) => (p.conds.length ? `<div><div class="eyebrow" style="margin-bottom:4px">Kurumun ayrıca aradıkları</div><ul class="reasons">${p.conds.map((c) => `<li><span class="i muted">•</span><span>${esc(c)}</span></li>`).join("")}</ul></div>` : "");
+const realSrc = (p) => `<p class="small muted">Kaynak: kurumun resmî sayfası · Son kontrol: ${fmtDate(REAL_CHECKED)}${p.haber ? `<br>${esc(p.haber)}` : ""}${p.extraUrl ? ` <a href="${esc(p.extraUrl[0])}" target="_blank" rel="noopener noreferrer">${esc(p.extraUrl[1])} ↗</a>` : ""}</p>`;
+const trialPill = (p) => (isTrial(p) ? `<span class="pill warn">Deneme programı</span>` : "");
+/** Gerçek burslarda site yalnızca profildeki şartlara bakabilir; etiket bunu söyler */
+const fitLabel = (p, e) => (p.real ? { green: "Temel şartlar uyuyor", orange: "Profilde bilgi eksik", red: "Uygun değil" }[e.status] : COLOR[e.status].label);
+function realSection(cid) {
+  const l = DB.programs.filter((p) => p.real && p.active).map((p) => ({ p, e: evaluate(p, cid) })).filter((x) => x.e.status !== "red").sort((a, b) => (realState(a.p) === "closed") - (realState(b.p) === "closed") || (a.e.status === "orange") - (b.e.status === "orange"));
+  return `<section class="stack"><div class="spread"><div><h3>Sana uyabilecek gerçek burslar</h3><p class="small muted">Yaş, öğrenim, ortalama ve gelir bilgine göre seçildi. Kesin kararı kurum verir.</p></div><button class="btn sm" data-act="real-all">Tüm gerçek burslar</button></div>
+    ${l.length ? `<div class="list">${l.map(({ p, e }) => `<div class="item click" data-act="open-prog" data-id="${p.id}"><div><strong>${esc(p.name)}</strong><div class="sub"><span>${esc(p.inst)}</span><span>${esc(p.short)}</span></div></div><div class="row">${e.status === "orange" ? `<span class="pill warn">! ${fitLabel(p, e)}</span>` : ""}${realPill(p)}</div></div>`).join("")}</div>` : `<div class="panel empty">Profiline uyan gerçek burs bulunamadı.</div>`}</section>`;
 }
 
 /* =========================================================
@@ -2468,11 +2551,12 @@ let DB, S = { userId: null, view: null, modal: null, filters: {}, loginTab: "log
 function load() {
   try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const o = JSON.parse(raw); DB = o.db; S.userId = o.userId || null; } } catch (e) {}
   if (!DB) DB = seed();
+  syncReal();
   mergeAccounts(readAccStore());
 }
 function saveLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ db: DB, userId: S.userId })); } catch (e) {} }
 function save() { saveLocal(); persistAccounts(); }
-function resetDemo() { cloudLogout(); DB = seed(); mergeAccounts(readAccStore()); S.userId = null; S.view = null; S.modal = null; save(); toast("Örnek veriler sıfırlandı; kayıtlı hesaplar korundu"); render(); }
+function resetDemo() { cloudLogout(); DB = seed(); syncReal(); mergeAccounts(readAccStore()); S.userId = null; S.view = null; S.modal = null; save(); toast("Örnek veriler sıfırlandı; kayıtlı hesaplar korundu"); render(); }
 
 const me = () => DB.users.find((u) => u.id === S.userId);
 const userById = (id) => DB.users.find((u) => u.id === id);
@@ -2729,6 +2813,7 @@ function vHome(u) {
   ${comp < 100 ? `<div class="note info spread"><span>Profilin %${comp} dolu. Eksik bilgiler uygunluk sonucunu “bilgi eksik” olarak işaretler.</span><button class="btn sm primary" data-act="nav" data-v="profile">Profili tamamla</button></div>` : ""}
   ${action.map((a) => `<div class="note spread"><span><strong>${esc(progById(a.programId).name)}</strong> başvurunda eksik belge var: ${esc(a.note)}</span><button class="btn sm" data-act="open-app" data-id="${a.id}">Belgeyi yükle</button></div>`).join("")}
   ${(() => { const exp = (DB.wallet[cid] || []).filter((d) => ["soon", "expired"].includes(docState(d).key)); return exp.length ? `<div class="note spread"><span>${exp.map((d) => esc(DOC_TYPES[d.type])).join(", ")} belgesinin süresi ${exp.some((d) => docState(d).key === "expired") ? "doldu veya dolmak üzere" : "dolmak üzere"}.</span><button class="btn sm" data-act="nav" data-v="wallet">Belgelerime git</button></div>` : ""; })()}
+  ${realSection(cid)}
   ${valueHero(m)}
   ${matchesSection(m)}
   <div class="stats">
@@ -2750,14 +2835,15 @@ function vHome(u) {
     ${appList(open.length ? open : apps.slice(0, 3))}
   </section>`;
 }
-const dlText = (p) => (p.ongoing ? "Sürekli kampanya" : `${daysLeft(p.end)} gün kaldı`);
+const dlText = (p) => (p.real ? (realState(p) === "closed" ? "Başvuru kapalı" : realState(p) === "open" ? `${daysLeft(p.son[1])} gün kaldı` : `${fmtDate(p.son[0])} açılıyor`) : p.ongoing ? "Sürekli kampanya" : `${daysLeft(p.end)} gün kaldı`);
 const dlCls = (p) => (!p.ongoing && daysLeft(p.end) <= 7 ? "deadline-soon" : "muted");
-const extLink = (p, cls = "btn primary") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Kampanya sayfasına git ↗</a>`;
+const extLink = (p, cls = "btn primary") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${p.real ? (realState(p) === "open" ? "Resmî sitede başvur" : "Resmî sayfaya git") : "Kampanya sayfasına git"} ↗</a>`;
+const extNote = (p) => (p.real ? "Bu burs gerçektir ve başvurusu kurumun kendi sitesinden yapılır. Sosyal Burs Rehberim bu kurumla bağlantılı değildir; tutar ve şartlar değişebilir, başvurmadan önce resmî sayfayı kontrol et." : EXT_NOTE);
 const EXT_NOTE = "Kampanya markanın kendi sitesinde yürütülür; öğrencilik doğrulaması orada okul e-postası veya öğrenci belgesiyle yapılır. Fiyat ve koşullar değişebilir.";
 /** Kriterlerini sağladığı (zorunlu kural başarısız veya bilinmeyen yok), henüz başvurmadığı açık programlar */
 function matches(cid) {
   const applied = new Set(DB.applications.filter((a) => a.citizenId === cid && a.status !== "rejected").map((a) => a.programId));
-  const list = DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0 && !applied.has(p.id)).map((p) => ({ p, e: evaluate(p, cid) }));
+  const list = DB.programs.filter((p) => p.active && !p.real && daysLeft(p.end) >= 0 && !applied.has(p.id)).map((p) => ({ p, e: evaluate(p, cid) }));
   const ready = list.filter((x) => !x.e.anyFail && !x.e.anyUnknown)
     .sort((a, b) => (a.p.external ? 1 : 0) - (b.p.external ? 1 : 0) || a.e.missingDocs.length - b.e.missingDocs.length || a.p.end.localeCompare(b.p.end));
   const unknown = list.filter((x) => !x.e.anyFail && x.e.anyUnknown).length;
@@ -2766,7 +2852,7 @@ function matches(cid) {
 function matchCard({ p: pr, e }) {
   const dl = daysLeft(pr.end); const docsOk = !e.missingDocs.length;
   return `<article class="card green">
-    <div class="spread"><span class="pill ok">✔ Kriterleri sağlıyorsun</span><span class="pill info">${PROGRAM_TYPES[pr.type] || pr.type}</span></div>
+    <div class="spread"><span class="pill ok">✔ Kriterleri sağlıyorsun</span>${trialPill(pr) || `<span class="pill info">${PROGRAM_TYPES[pr.type] || pr.type}</span>`}</div>
     <div><h3>${esc(pr.name)}</h3><div class="small muted">${esc(pr.inst)}</div></div>
     ${pr.benefit ? `<div class="benefit">${esc(pr.benefit)}</div>` : ""}
     ${progValue(pr) ? `<div class="small muted">Yıllık tahmini değer: <strong style="color:var(--ink)">≈ ${tl(progValue(pr))}</strong></div>` : ""}
@@ -2778,7 +2864,7 @@ function matchCard({ p: pr, e }) {
 }
 function matchesSection(m) {
   return `<section class="stack">
-    <div class="spread"><div><h3>Hemen yararlanabileceklerin</h3><p class="small muted">Burs, nakdi yardım, sigorta, indirim ve öğrenci kampanyalarından profiline uyanlar.</p></div><button class="btn sm" data-act="nav" data-v="supports">Tüm destekler</button></div>
+    <div class="spread"><div><h3>Hemen yararlanabileceklerin</h3><p class="small muted">Sitede başvurup sonucunu izleyebileceğin deneme programları ve öğrenci kampanyaları.</p></div><button class="btn sm" data-act="nav" data-v="supports">Tüm destekler</button></div>
     ${m.ready.length ? `<div class="cards">${m.ready.map(matchCard).join("")}</div>` : `<div class="panel empty">Şu an kriterlerini tam sağladığın, başvurmadığın açık bir destek yok.</div>`}
     ${m.unknown ? `<div class="note info spread"><span>${m.unknown} destek için profilinde bilgi eksik. Tamamlarsan bu listeye eklenebilir.</span><button class="btn sm" data-act="nav" data-v="profile">Profili tamamla</button></div>` : ""}
   </section>`;
@@ -2786,12 +2872,12 @@ function matchesSection(m) {
 function supportCard(pr, e) {
   const c = COLOR[e.status]; const dl = daysLeft(pr.end);
   return `<article class="card ${e.status}">
-    <div class="spread"><span class="pill ${c.cls}">${c.icon} ${c.label}</span><span class="small muted">${PROGRAM_TYPES[pr.type]}</span></div>
+    <div class="spread"><span class="pill ${c.cls}">${c.icon} ${fitLabel(pr, e)}</span>${pr.real ? realPill(pr) : trialPill(pr) || `<span class="small muted">${PROGRAM_TYPES[pr.type]}</span>`}</div>
     <div><h3>${esc(pr.name)}</h3><div class="small muted">${esc(pr.inst)}</div></div>
     ${pr.benefit ? `<div class="benefit">${esc(pr.benefit)}</div>` : ""}
-    <div class="meta">${pr.ongoing ? "<span>Sürekli kampanya</span>" : `<span>Son başvuru: <strong class="${dl <= 7 ? "deadline-soon" : ""}">${fmtDate(pr.end)}</strong></span><span>${dl >= 0 ? dl + " gün kaldı" : "Kapandı"}</span>`}</div>
+    <div class="meta">${pr.real ? `<span>${realState(pr) === "closed" ? "Son dönem" : "Başvuru"}: <strong>${realSon(pr)}</strong></span>` : pr.ongoing ? "<span>Sürekli kampanya</span>" : `<span>Son başvuru: <strong class="${dl <= 7 ? "deadline-soon" : ""}">${fmtDate(pr.end)}</strong></span><span>${dl >= 0 ? dl + " gün kaldı" : "Kapandı"}</span>`}</div>
     <ul class="reasons">${e.reasons.slice(0, 5).map(reasonLi).join("")}${e.reasons.length > 5 ? `<li><span></span><span class="muted">+${e.reasons.length - 5} kriter daha</span></li>` : ""}</ul>
-    <div class="row"><button class="btn" style="flex:1" data-act="open-prog" data-id="${pr.id}">Ayrıntılar ve başvuru</button>${e.status === "red" ? `<button class="btn ghost" data-act="sim-open" data-id="${pr.id}">Neden uygun değilim?</button>` : ""}</div>
+    <div class="row"><button class="btn" style="flex:1" data-act="open-prog" data-id="${pr.id}">${pr.real ? "Ayrıntılar" : "Ayrıntılar ve başvuru"}</button>${e.status === "red" ? `<button class="btn ghost" data-act="sim-open" data-id="${pr.id}">Neden uygun değilim?</button>` : ""}</div>
   </article>`;
 }
 function reasonLi(r) {
@@ -2807,7 +2893,7 @@ function vSupports(u) {
   let ev = DB.programs.filter((x) => x.active).map((x) => ({ p: x, e: evaluate(x, cid) }));
   if (f !== "all") ev = ev.filter((x) => x.e.status === f);
   if (ft !== "all") ev = ev.filter((x) => x.p.type === ft);
-  ev.sort((a, b) => order[a.e.status] - order[b.e.status] || a.p.end.localeCompare(b.p.end));
+  ev.sort((a, b) => order[a.e.status] - order[b.e.status] || progGroup(a.p) - progGroup(b.p) || a.p.end.localeCompare(b.p.end));
   const chip = (k, l) => `<button class="btn sm ${f === k ? "primary" : ""}" data-act="filter" data-k="sup" data-v="${k}">${l}</button>`;
   return `${guardianBanner()}
   <div class="stack" style="gap:6px"><span class="eyebrow">Destekler</span><h2>Uygunluk listesi</h2><p class="muted">Renk, profil bilgilerin ve yüklediğin belgelere göre otomatik hesaplanır. Her kartta hangi kriterin sağlanıp sağlanmadığı yazar.</p></div>
@@ -2923,7 +3009,7 @@ function vQueue(u) {
   <div class="panel grid2">
     <label>Ara<input id="f-q" data-input="q" value="${esc(f.q || "")}" placeholder="Ad, T.C. no veya program"></label>
     <label>Durum<select id="f-st" data-change="st"><option value="all">Tümü</option>${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${f.st === k ? "selected" : ""}>${s.label}</option>`).join("")}</select></label>
-    <label>Program<select id="f-pg" data-change="pg"><option value="all">Tümü</option>${DB.programs.map((p) => `<option value="${p.id}" ${String(f.pg) === String(p.id) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+    <label>Program<select id="f-pg" data-change="pg"><option value="all">Tümü</option>${DB.programs.filter(isTrial).map((p) => `<option value="${p.id}" ${String(f.pg) === String(p.id) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     <label>İl<select id="f-city" data-change="city"><option value="all">Tümü</option>${cities.map((c) => `<option ${f.city === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
   </div>
   ${(() => { const n = riskyApps().length; return n ? `<div class="note bad spread"><span>⚑ ${n} açık başvuruda otomatik kontrol uyarısı var (aynı IBAN, adres, telefon veya belge).</span><button class="btn sm" data-act="filter" data-k="risk" data-v="${f.risk === "1" ? "0" : "1"}">${f.risk === "1" ? "Tümünü göster" : "Sadece bunları göster"}</button></div>` : ""; })()}
@@ -2965,10 +3051,10 @@ function vDash(u) {
 }
 function vPrograms(u) {
   return `<div class="spread"><div class="stack" style="gap:6px"><span class="eyebrow">Yönetici</span><h2>Destek programları</h2></div><button class="btn primary" data-act="edit-prog" data-id="new">+ Yeni program</button></div>
-  <p class="muted small">Kriterler JSON kuralları olarak saklanır; yeni program eklemek için kod değişikliği gerekmez.</p>
+  <p class="muted small">Gerçek bursların bilgileri resmî sayfalardan alınır ve sitenin kodunda güncellenir. Deneme programlarını buradan ekleyip düzenleyebilirsin.</p>
   <div class="list">${DB.programs.map((p) => `<div class="item">
-    <div><strong>${esc(p.name)}</strong><div class="sub"><span>${esc(p.inst)}</span><span>${PROGRAM_TYPES[p.type]}</span><span>${fmtDate(p.start)} – ${fmtDate(p.end)}</span><span>${p.criteria.rules.length} kural · ${p.criteria.required_documents.length} belge</span><span>${DB.applications.filter((a) => a.programId === p.id).length} başvuru</span></div>${usageBars(p)}</div>
-    <div class="row"><span class="pill ${p.active ? "ok" : ""}">${p.active ? "Aktif" : "Pasif"}</span><button class="btn sm" data-act="edit-prog" data-id="${p.id}">Düzenle</button><button class="btn sm" data-act="toggle-prog" data-id="${p.id}">${p.active ? "Pasife al" : "Aktifleştir"}</button></div>
+    <div><strong>${esc(p.name)}</strong><div class="sub"><span>${esc(p.inst)}</span><span>${PROGRAM_TYPES[p.type]}</span><span>${p.real ? `Son dönem: ${realSon(p)}` : `${fmtDate(p.start)} – ${fmtDate(p.end)}`}</span><span>${p.criteria.rules.length} kural · ${p.criteria.required_documents.length} belge</span><span>${DB.applications.filter((a) => a.programId === p.id).length} başvuru</span></div>${usageBars(p)}</div>
+    <div class="row"><span class="pill ${p.active ? "ok" : ""}">${p.active ? "Aktif" : "Pasif"}</span>${p.real ? `<span class="pill info">Gerçek burs</span><a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Resmî sayfa ↗</a>` : `${trialPill(p)}<button class="btn sm" data-act="edit-prog" data-id="${p.id}">Düzenle</button>`}<button class="btn sm" data-act="toggle-prog" data-id="${p.id}">${p.active ? "Pasife al" : "Aktifleştir"}</button></div>
   </div>`).join("")}</div>`;
 }
 function vStaff(u) {
@@ -3025,14 +3111,14 @@ function modalBody() {
 }
 function progModal(pr) {
   const cid = subjectId(); const e = evaluate(pr, cid); const c = COLOR[e.status];
-  if (pr.external) return `<div class="spread"><span class="pill ${c.cls}">${c.icon} ${c.label}</span><button class="btn sm ghost" data-act="close-modal">Kapat ✕</button></div>
+  if (pr.external) return `<div class="spread"><span class="row" style="gap:6px"><span class="pill ${c.cls}">${c.icon} ${fitLabel(pr, e)}</span>${pr.real ? realPill(pr) : ""}</span><button class="btn sm ghost" data-act="close-modal">Kapat ✕</button></div>
   <div class="stack" style="gap:6px">${crumbs("Destekler", PROGRAM_TYPES[pr.type], esc(pr.name))}<h2>${esc(pr.name)}</h2><span class="muted">${esc(pr.inst)}</span></div>
   ${pr.benefit ? `<div class="benefit">${esc(pr.benefit)}</div>` : ""}
   <p>${esc(pr.desc)}</p>
   <section class="stack" style="gap:8px"><h3>Kriterler</h3><ul class="reasons">${e.reasons.filter((r) => !r.doc).map(reasonLi).join("")}</ul>
     ${e.anyUnknown ? `<div><button class="btn sm" data-act="nav" data-v="profile">Profili tamamla</button></div>` : ""}${e.status === "red" && cid ? `<div><button class="btn sm" data-act="sim-open" data-id="${pr.id}">Neden uygun değilim? Simülatörde dene</button></div>` : ""}</section>
-  <div class="note info">${EXT_NOTE}</div>
-  <div class="spread" style="border-top:1px solid var(--line);padding-top:14px"><span class="small muted">${e.status === "red" ? "Kriterleri sağlamıyorsun." : "Sürekli kampanya"}</span>${extLink(pr)}</div>`;
+  ${pr.real ? `${realConds(pr)}${realMeta(pr)}${pr.docs ? `<p class="small">${esc(pr.docs)}</p>` : ""}` : ""}<div class="note info">${extNote(pr)}</div>${pr.real ? realSrc(pr) : ""}
+  <div class="spread" style="border-top:1px solid var(--line);padding-top:14px"><span class="small muted">${e.status === "red" ? "Kriterleri sağlamıyorsun." : pr.real ? "" : "Sürekli kampanya"}</span>${extLink(pr)}</div>`;
   const existing = DB.applications.find((a) => a.citizenId === cid && a.programId === pr.id && a.status !== "rejected");
   const wallet = DB.wallet[cid] || [];
   const canApply = !existing && e.status !== "red" && !e.anyUnknown && !e.missingDocs.length && daysLeft(pr.end) >= 0;
@@ -3041,7 +3127,7 @@ function progModal(pr) {
   else if (e.status === "red") why = "Zorunlu kriterlerden en az biri sağlanmıyor.";
   else if (e.anyUnknown) why = "Profilinde bu program için gereken bilgiler eksik.";
   else if (e.missingDocs.length) why = "Başvurmak için gerekli belgelerin tamamını yükle.";
-  return `<div class="spread"><span class="pill ${c.cls}">${c.icon} ${c.label}</span><button class="btn sm ghost" data-act="close-modal">Kapat ✕</button></div>
+  return `<div class="spread"><span class="row" style="gap:6px"><span class="pill ${c.cls}">${c.icon} ${c.label}</span>${trialPill(pr)}</span><button class="btn sm ghost" data-act="close-modal">Kapat ✕</button></div>
   <div class="stack" style="gap:6px">${crumbs("Destekler", PROGRAM_TYPES[pr.type], esc(pr.name))}<h2>${esc(pr.name)}</h2><span class="muted">${esc(pr.inst)}</span></div>
   ${pr.benefit ? `<div class="benefit">${esc(pr.benefit)}</div>` : ""}
   <p>${esc(pr.desc)}</p>
@@ -3137,7 +3223,7 @@ function editProgModal(p) {
 /* =========================================================
    BURS VE SİGORTA PORTALI (herkese açık katalog)
    ========================================================= */
-const CAT_TABS = [["focus", "Burs + sigorta"], ["scholarship", "Burslar"], ["insurance", "Sigorta / sağlık"], ["cash", "Nakdi"], ["in_kind", "Ayni"], ["discount", "İndirim"], ["campaign", "Öğrenci kampanyaları"], ["all", "Tümü"]];
+const CAT_TABS = [["focus", "Burs + sigorta"], ["real", "Gerçek burslar"], ["scholarship", "Burslar"], ["insurance", "Sigorta / sağlık"], ["cash", "Nakdi"], ["in_kind", "Ayni"], ["discount", "İndirim"], ["campaign", "Öğrenci kampanyaları"], ["all", "Tümü"]];
 const CAT_COLS = [
   ["Yaş", ["age"]], ["Öğrenim", ["is_student", "education_status", "grade_level"]], ["GNO", ["gpa"]],
   ["Gelir", ["per_capita_income", "household_income"]], ["Hane / konut / iş", ["household_size", "housing_status", "employment_status"]], ["İl", ["city"]],
@@ -3158,11 +3244,12 @@ function catalogList() {
   const f = S.filters; const tab = f.cat || "focus"; const q = (f.catQ || "").toLocaleLowerCase("tr"); const sort = f.catSort || "end";
   let list = DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0);
   if (tab === "focus") list = list.filter((p) => ["scholarship", "insurance"].includes(p.type));
+  else if (tab === "real") list = list.filter((p) => p.real);
   else if (tab !== "all") list = list.filter((p) => p.type === tab);
   if (f.catCity) list = list.filter((p) => !p.criteria.rules.some((r) => r.field === "city" && r.required !== false && ((r.op === "in" && !r.value.includes(f.catCity)) || (r.op === "not_in" && r.value.includes(f.catCity)) || (r.op === "eq" && r.value !== f.catCity))));
   if (q) list = list.filter((p) => (p.name + " " + p.inst + " " + (p.benefit || "") + " " + p.desc).toLocaleLowerCase("tr").includes(q));
   const cmp = { end: (a, b) => (a.ongoing ? 1 : 0) - (b.ongoing ? 1 : 0) || a.end.localeCompare(b.end), name: (a, b) => a.name.localeCompare(b.name, "tr"), rules: (a, b) => a.criteria.rules.length - b.criteria.rules.length || a.end.localeCompare(b.end), type: (a, b) => (PROGRAM_TYPES[a.type] || "").localeCompare(PROGRAM_TYPES[b.type] || "", "tr") || a.end.localeCompare(b.end) }[sort];
-  return list.sort(cmp);
+  return list.sort((a, b) => progGroup(a) - progGroup(b) || (a.real && sort === "end" ? (realState(a) === "closed") - (realState(b) === "closed") || b.son[1].localeCompare(a.son[1]) : cmp(a, b)));
 }
 function catalogCard(p, cid) {
   const e = cid ? evaluate(p, cid) : null; const dl = daysLeft(p.end);
@@ -3170,13 +3257,13 @@ function catalogCard(p, cid) {
   const mark = (r) => { if (!e) return `<span class="i muted">•</span>`; const x = e.reasons.find((z) => !z.doc && z.text === ruleText(r)); return x?.met === true ? `<span class="i y">✔</span>` : x?.met === false ? `<span class="i ${r.required === false ? "q" : "n"}">${r.required === false ? "!" : "✖"}</span>` : `<span class="i q">?</span>`; };
   const li = (r) => `<li>${mark(r)}<span>${esc(ruleText(r))}</span></li>`;
   return `<article class="card ${e ? e.status : ""}">
-    <div class="spread"><span class="pill info">${PROGRAM_TYPES[p.type] || p.type}</span>${e ? `<span class="pill ${COLOR[e.status].cls}">${COLOR[e.status].icon} ${COLOR[e.status].label}</span>` : `<span class="small ${dlCls(p)}">${dlText(p)}</span>`}</div>
+    <div class="spread">${p.real ? realPill(p) : trialPill(p) || `<span class="pill info">${PROGRAM_TYPES[p.type] || p.type}</span>`}${e ? `<span class="pill ${COLOR[e.status].cls}">${COLOR[e.status].icon} ${fitLabel(p, e)}</span>` : p.real ? `<span class="small muted">${PROGRAM_TYPES[p.type]}</span>` : `<span class="small ${dlCls(p)}">${dlText(p)}</span>`}</div>
     <div><h3>${esc(p.name)}</h3><div class="small muted">${esc(p.inst)}</div></div>
     ${p.benefit ? `<div class="benefit">${esc(p.benefit)}</div>` : ""}
     <p class="small muted">${esc(p.desc)}</p>
     <div><div class="eyebrow" style="margin-bottom:4px">Zorunlu kriterler</div><ul class="reasons">${req.map(li).join("") || '<li><span></span><span class="muted">Yok</span></li>'}</ul></div>
     ${opt.length ? `<div><div class="eyebrow" style="margin-bottom:4px">Öncelik verilen (isteğe bağlı)</div><ul class="reasons">${opt.map(li).join("")}</ul></div>` : ""}
-    ${p.external ? `<div class="small muted">${EXT_NOTE}</div>` : `<div><div class="eyebrow" style="margin-bottom:4px">Gerekli belgeler</div><div class="row" style="gap:6px">${p.criteria.required_documents.map((d) => `<span class="pill">${esc(DOC_TYPES[d] || d)}</span>`).join("") || '<span class="muted small">Yok</span>'}</div></div>
+    ${p.real ? `${realConds(p)}${realMeta(p)}${p.docs ? `<p class="small muted">${esc(p.docs)}</p>` : ""}${realSrc(p)}` : p.external ? `<div class="small muted">${EXT_NOTE}</div>` : `<div><div class="eyebrow" style="margin-bottom:4px">Gerekli belgeler</div><div class="row" style="gap:6px">${p.criteria.required_documents.map((d) => `<span class="pill">${esc(DOC_TYPES[d] || d)}</span>`).join("") || '<span class="muted small">Yok</span>'}</div></div>
     <div class="meta"><span>Başvuru: <strong>${fmtDate(p.start)} – <span class="${dl <= 7 ? "deadline-soon" : ""}">${fmtDate(p.end)}</span></strong></span></div>`}
     ${p.external ? extLink(p, cid ? "btn primary" : "btn") : cid ? `<button class="btn primary" data-act="cat-open" data-id="${p.id}">Ayrıntılar ve başvuru</button>` : `<a class="btn" href="#" data-act="cat-login">Uygunluğunu görmek için giriş yap</a>`}
   </article>`;
@@ -3184,7 +3271,7 @@ function catalogCard(p, cid) {
 function catalogTable(list) {
   const cell = (p, fields) => { const rs = p.criteria.rules.filter((r) => fields.includes(r.field)); return rs.length ? rs.map((r) => `${esc(ruleShort(r))}${r.required === false ? ' <span class="muted">(öncelik)</span>' : ""}`).join("<br>") : '<span class="muted">—</span>'; };
   return `<div class="tablewrap"><table class="cmp"><thead><tr><th>Program</th><th>Tür</th><th>Sağlanan destek</th>${CAT_COLS.map(([h]) => `<th>${h}</th>`).join("")}<th>Belgeler</th><th>Son başvuru</th></tr></thead><tbody>
-    ${list.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><span class="muted small">${esc(p.inst)}</span></td><td>${PROGRAM_TYPES[p.type] || p.type}</td><td>${esc(p.benefit || "—")}</td>${CAT_COLS.map(([, fs]) => `<td>${cell(p, fs)}</td>`).join("")}<td>${p.external ? '<span class="muted">Marka sitesinde doğrulama</span>' : p.criteria.required_documents.map((d) => esc(DOC_TYPES[d] || d)).join("<br>")}</td><td style="white-space:nowrap">${p.ongoing ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Sürekli ↗</a>` : `${fmtDate(p.end)}<br><span class="small ${daysLeft(p.end) <= 7 ? "deadline-soon" : "muted"}">${daysLeft(p.end)} gün</span>`}</td></tr>`).join("")}
+    ${list.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><span class="muted small">${esc(p.inst)}</span>${isTrial(p) ? `<br>${trialPill(p)}` : ""}</td><td>${PROGRAM_TYPES[p.type] || p.type}</td><td>${esc(p.benefit || "—")}</td>${CAT_COLS.map(([, fs]) => `<td>${cell(p, fs)}</td>`).join("")}<td>${p.external ? `<span class="muted">${p.real ? "Resmî sayfada" : "Marka sitesinde doğrulama"}</span>` : p.criteria.required_documents.map((d) => esc(DOC_TYPES[d] || d)).join("<br>")}</td><td style="white-space:nowrap">${p.real ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${realState(p) === "closed" ? "Kapalı" : "Resmî sayfa"} ↗</a><br><span class="small muted">${fmtDate(p.son[1])}</span>` : p.ongoing ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Sürekli ↗</a>` : `${fmtDate(p.end)}<br><span class="small ${daysLeft(p.end) <= 7 ? "deadline-soon" : "muted"}">${daysLeft(p.end)} gün</span>`}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
 function catalogPage() {
@@ -3192,7 +3279,7 @@ function catalogPage() {
   const u = me(); const cid = u ? subjectId() : null;
   const list = catalogList();
   const counts = {}; DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0).forEach((p) => { counts[p.type] = (counts[p.type] || 0) + 1; });
-  counts.focus = (counts.scholarship || 0) + (counts.insurance || 0); counts.all = Object.entries(counts).filter(([k]) => k !== "focus").reduce((s, [, n]) => s + n, 0);
+  counts.focus = (counts.scholarship || 0) + (counts.insurance || 0); counts.real = DB.programs.filter((p) => p.real && p.active).length; counts.all = Object.entries(counts).filter(([k]) => k !== "focus" && k !== "real").reduce((s, [, n]) => s + n, 0);
   return `<div class="catalog">
     <header class="stack" style="gap:8px">
       ${crumbs('<a href="#">Ana sayfa</a>', tab === "focus" || tab === "all" ? "Burs ve destekler" : `<button class="linkb" data-act="filter" data-k="cat" data-v="all">Burs ve destekler</button>`, ...(tab === "focus" || tab === "all" ? [] : [CAT_TABS.find(([k]) => k === tab)[1]]))}
@@ -3209,7 +3296,7 @@ function catalogPage() {
       <label>Sırala<select id="cat-sort" data-change="catSort">${[["end", "Son başvuru tarihi (yakın)"], ["name", "Ada göre (A–Z)"], ["rules", "En az kriter önce"], ["type", "Türe göre"]].map(([k, l]) => `<option value="${k}" ${(f.catSort || "end") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <div class="stack" style="gap:4px"><span class="small" style="font-weight:600;color:var(--muted)">Görünüm</span><div class="tabs"><button class="${view === "cards" ? "on" : ""}" data-act="filter" data-k="catView" data-v="cards">Kartlar</button><button class="${view === "table" ? "on" : ""}" data-act="filter" data-k="catView" data-v="table">Karşılaştırma tablosu</button></div></div>
     </div>
-    <div id="cat-results"><p class="small muted" style="margin-bottom:10px">${list.length} program${f.catQ ? ` · “${esc(f.catQ)}” araması <button class="linkb" data-act="filter" data-k="catQ" data-v="">Aramayı temizle</button>` : ""}</p>${list.length ? (view === "table" ? catalogTable(list) : `<div class="cards">${list.map((p) => catalogCard(p, cid)).join("")}</div>`) : `<div class="panel empty">Bu filtreye uyan açık program yok.</div>`}</div>
+    <div id="cat-results"><p class="small muted" style="margin-bottom:10px">${list.length} program${f.catQ ? ` · “${esc(f.catQ)}” araması <button class="linkb" data-act="filter" data-k="catQ" data-v="">Aramayı temizle</button>` : ""}</p>${list.length ? (view === "table" ? catalogTable(list) : PROG_GROUPS.map(([t, d], i) => { const g = list.filter((p) => progGroup(p) === i); return g.length ? `<section class="stack cat-group"><div><h2>${t} <span class="muted">(${g.length})</span></h2><p class="small muted">${d}</p></div><div class="cards">${g.map((p) => catalogCard(p, cid)).join("")}</div></section>` : ""; }).join("")) : `<div class="panel empty">Bu filtreye uyan açık program yok.</div>`}</div>
     </div></div>
   </div>`;
 }
@@ -3234,6 +3321,7 @@ document.addEventListener("click", (ev) => {
     case "filter": S.filters[t.dataset.k] = t.dataset.v; rerender(); break;
     case "cat-open": S.modal = { type: "prog", id: Number(id) }; rerender(); break;
     case "land-cat": openCatalog(t.dataset.v); break;
+    case "real-all": openCatalog("real"); break;
     case "land-prog": openCatalog("all", progById(t.dataset.id).name); break;
     case "cat-login": location.hash = ""; break;
     case "open-prog": S.modal = { type: "prog", id: Number(id) }; rerender(); break;
@@ -3272,6 +3360,7 @@ document.addEventListener("click", (ev) => {
     case "open-app": S.modal = { type: "app", id }; S.docAsk = null; rerender(); break;
     case "close-modal": S.modal = null; S.docAsk = null; S.confirmDelete = null; rerender(); break;
     case "apply": {
+      if (progById(id).external) return; // gerçek burs ve kampanyalara bu siteden başvurulmaz
       const pr = progById(id); const cid = subjectId(); const now = new Date().toISOString();
       const docs = pr.criteria.required_documents.map((d) => { const w = DB.wallet[cid].find((x) => x.type === d); return { id: uid("d"), type: d, name: w.name, path: w.path || null, status: "pending", note: "" }; });
       const a = { id: uid("a"), citizenId: cid, programId: pr.id, submittedBy: S.userId, status: "submitted", note: "", staffId: null, submittedAt: now, updatedAt: now, docs, history: [{ old: null, new: "submitted", note: "", by: S.userId, at: now }] };
