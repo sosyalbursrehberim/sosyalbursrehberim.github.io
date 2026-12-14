@@ -1107,6 +1107,7 @@ const FAQ = [
     ["Kişi başı gelir nasıl hesaplanıyor?", "Hanenin aylık toplam net geliri hanedeki kişi sayısına bölünür. Örneğin 24.000 ₺ gelir ve 4 kişi için kişi başı gelir 6.000 ₺’dir."],
     ["“Yıllık tahmini kazanç” kesin mi?", "Hayır. Kriterlerini sağladığın ve henüz başvurmadığın desteklerin bir yıllık yaklaşık değeridir; başvurunun onaylanacağı anlamına gelmez."]]],
   ["Başvuru", [
+    ["Belediyemin bursunu nasıl görürüm?", "Profiline oturduğun il ve ilçeyi yaz. Ailen başka yerde oturuyorsa memleket alanına orayı ekle. Ana sayfanda iki yerin de il ve ilçe belediyelerinin bursları çıkar. Kaydımız olmayan belediyeler için internette arama düğmesi görünür; kayıt olmaması o belediyenin burs vermediği anlamına gelmez."],
     ["Gerçek burs ile deneme programı arasındaki fark ne?", "Gerçek bursların bilgileri kurumların resmî sayfalarından alındı; başvuru kurumun kendi sitesinden yapılır ve sonucu bu sitede görünmez. Deneme programlarının kurumları kurgusaldır; başvuru, belge ve onay adımlarını denemek içindir, gerçek ödeme yapılmaz."],
     ["Başvurum hangi aşamada?", "Başvurularım sayfasında her başvurunun aşamaları tarihleriyle görünür: Alındı → İnceleniyor → (Eksik belge) → Sonuç. Durum değişince bildirim gelir."],
     ["Eksik belge istendi, ne yapmalıyım?", "Başvuruyu aç; personel notunda neyin eksik olduğu yazar. İlgili belgenin yanındaki “Yeniden yükle” ile yeni dosyayı yükle, başvuru tekrar incelemeye girer. Sorun olursa başvurunun içindeki mesaj alanından personele yaz."],
@@ -1421,7 +1422,7 @@ function qrSvg(text, px = 132) {
 
 /* ---------- 1) "Neden uygun değilim?" simülatörü ---------- */
 const meets = (e) => !e.anyFail && !e.anyUnknown;
-const simPrograms = () => DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0);
+const simPrograms = () => DB.programs.filter((p) => p.active && !p.bel && daysLeft(p.end) >= 0);
 function simState(cid) {
   if (!S.sim || S.sim.cid !== cid) S.sim = { cid, p: simBase(cid) };
   return S.sim.p;
@@ -1688,8 +1689,11 @@ function landCats() {
 function landLists() {
   const real = [9001, 9007, 9009, 9011, 9002, 9013].map(progById).filter((p) => p && p.active);
   const soon = openProgs().filter(isTrial).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 6);
-  return `<section class="land-sec land-two">
-    <div class="stack"><div class="spread"><h2>Gerçek burslar</h2><button class="btn sm" data-act="real-all">Hepsi (${DB.programs.filter((p) => p.real && p.active).length})</button></div><div class="list">${real.map((p) => landRow(p, `<strong>${esc(p.short)}</strong><span class="small muted">${dlText(p)}</span>`)).join("")}</div></div>
+  const bel = DB.programs.filter((p) => p.bel && p.active), acik = bel.filter((p) => realState(p) === "open").sort((x, y) => x.son[1].localeCompare(y.son[1]));
+  return `<section class="land-sec stack"><div class="spread"><div><h2>Belediye bursları</h2><p class="small muted">İlini ve ilçeni seç, oranın belediyesinin verdiği burslara bak.</p></div><button class="btn sm" data-act="bel-all">İl ve ilçe seç (${bel.length})</button></div>
+    ${acik.length ? `<div class="list">${acik.map((p) => landRow(p, `<span class="pill ok">Başvuru açık</span><span class="small muted">Son gün ${fmtDate(p.son[1])}</span>`)).join("")}</div>` : ""}</section>
+  <section class="land-sec land-two">
+    <div class="stack"><div class="spread"><h2>Gerçek burslar</h2><button class="btn sm" data-act="real-all">Hepsi (${DB.programs.filter((p) => p.real && !p.bel && p.active).length})</button></div><div class="list">${real.map((p) => landRow(p, `<strong>${esc(p.short)}</strong><span class="small muted">${dlText(p)}</span>`)).join("")}</div></div>
     <div class="stack"><div class="spread"><h2>Deneme programları</h2><span class="pill warn">Kurgusal</span></div><div class="list">${soon.map((p) => landRow(p, `<span class="${dlCls(p)}">${daysLeft(p.end)} gün</span><span class="small muted">${fmtDate(p.end)}</span>`)).join("")}</div></div>
   </section>`;
 }
@@ -1835,21 +1839,137 @@ function syncReal() {
   DB.programs = REAL_PROGRAMS.map((p) => ({ ...p, active: was.has(p.id) ? was.get(p.id) : true })).concat(DB.programs.filter((p) => !p.real));
 }
 const isTrial = (p) => !p.external;
-const progGroup = (p) => (p.real ? 0 : p.external ? 2 : 1);
-const PROG_GROUPS = [["Gerçek burslar", "Bilgiler kurumların resmî sayfalarından alındı. Başvuru kurumun kendi sitesinden yapılır."], ["Deneme programları", "Kurumları ve tutarları kurgusaldır. Başvuru, belge ve onay adımlarını denemek içindir."], ["Öğrenci kampanyaları", "Markaların kendi sitelerinde yürüttüğü gerçek öğrenci fiyatları."]];
-const realState = (p) => { const t = iso(new Date()); return t > p.son[1] ? "closed" : p.son[0] && t < p.son[0] ? "soon" : "open"; };
-const realSon = (p) => (p.son[0] ? `${fmtDate(p.son[0])} – ${fmtDate(p.son[1])}` : `son gün ${fmtDate(p.son[1])}`);
-const realPill = (p) => ({ closed: `<span class="pill">Başvuru kapalı</span>`, open: `<span class="pill ok">Başvuru açık · ${daysLeft(p.son[1])} gün</span>`, soon: `<span class="pill warn">${fmtDate(p.son[0])} açılıyor</span>` })[realState(p)];
+const progGroup = (p) => (p.bel ? 1 : p.real ? 0 : p.external ? 3 : 2);
+const PROG_GROUPS = [["Gerçek burslar", "Bilgiler kurumların resmî sayfalarından alındı. Başvuru kurumun kendi sitesinden yapılır."], ["Belediye bursları", "Belediyeler yalnızca kendi sınırlarında oturan öğrencilere veya ailelere verir."], ["Deneme programları", "Kurumları ve tutarları kurgusaldır. Başvuru, belge ve onay adımlarını denemek içindir."], ["Öğrenci kampanyaları", "Markaların kendi sitelerinde yürüttüğü gerçek öğrenci fiyatları."]];
+const realState = (p) => { if (!p.son) return "ask"; const t = iso(new Date()); return !p.son[1] || t > p.son[1] ? "closed" : p.son[0] && t < p.son[0] ? "soon" : "open"; };
+const realSon = (p) => (!p.son ? "belirtilmemiş" : !p.son[1] ? `${fmtDate(p.son[0])} tarihinde açıldı, kapandı` : p.son[0] ? `${fmtDate(p.son[0])} – ${fmtDate(p.son[1])}` : `son gün ${fmtDate(p.son[1])}`);
+const realPill = (p) => ({ ask: `<span class="pill">Tarihi belediyeye sor</span>`, closed: `<span class="pill">Başvuru kapalı</span>`, open: `<span class="pill ok">Başvuru açık · ${p.son ? daysLeft(p.son[1]) : 0} gün</span>`, soon: `<span class="pill warn">${p.son ? fmtDate(p.son[0]) : ""} açılıyor</span>` })[realState(p)];
 const realMeta = (p) => `<div class="small">${realState(p) === "closed" ? "Son başvuru dönemi" : "Başvuru dönemi"}: <strong>${realSon(p)}</strong>${realState(p) === "closed" ? `<br><span class="muted">${p.next ? `Yeni dönem: ${p.next}` : "Yeni dönemin tarihi resmî sayfada duyurulur."}</span>` : ""}</div>`;
 const realConds = (p) => (p.conds.length ? `<div><div class="eyebrow" style="margin-bottom:4px">Kurumun ayrıca aradıkları</div><ul class="reasons">${p.conds.map((c) => `<li><span class="i muted">•</span><span>${esc(c)}</span></li>`).join("")}</ul></div>` : "");
-const realSrc = (p) => `<p class="small muted">Kaynak: kurumun resmî sayfası · Son kontrol: ${fmtDate(REAL_CHECKED)}${p.haber ? `<br>${esc(p.haber)}` : ""}${p.extraUrl ? ` <a href="${esc(p.extraUrl[0])}" target="_blank" rel="noopener noreferrer">${esc(p.extraUrl[1])} ↗</a>` : ""}</p>`;
+const realSrc = (p) => `<p class="small muted">${p.src && p.src !== "r" ? `Kaynak: <a href="${esc(p.src)}" target="_blank" rel="noopener noreferrer">${p.src.includes("ogrenciburs.org") ? "burs rehberi sitesi" : "basın haberi"} ↗</a>; başvurmadan önce belediyeden doğrula` : p.bel ? "Kaynak: belediyenin kendi duyurusu" : "Kaynak: kurumun resmî sayfası"} · Son kontrol: ${fmtDate(REAL_CHECKED)}${p.haber ? `<br>${esc(p.haber)}` : ""}${p.extraUrl ? ` <a href="${esc(p.extraUrl[0])}" target="_blank" rel="noopener noreferrer">${esc(p.extraUrl[1])} ↗</a>` : ""}</p>`;
 const trialPill = (p) => (isTrial(p) ? `<span class="pill warn">Deneme programı</span>` : "");
 /** Gerçek burslarda site yalnızca profildeki şartlara bakabilir; etiket bunu söyler */
 const fitLabel = (p, e) => (p.real ? { green: "Temel şartlar uyuyor", orange: "Profilde bilgi eksik", red: "Uygun değil" }[e.status] : COLOR[e.status].label);
 function realSection(cid) {
-  const l = DB.programs.filter((p) => p.real && p.active).map((p) => ({ p, e: evaluate(p, cid) })).filter((x) => x.e.status !== "red").sort((a, b) => (realState(a.p) === "closed") - (realState(b.p) === "closed") || (a.e.status === "orange") - (b.e.status === "orange"));
+  const l = DB.programs.filter((p) => p.real && !p.bel && p.active).map((p) => ({ p, e: evaluate(p, cid) })).filter((x) => x.e.status !== "red").sort((a, b) => realOrder(a.p) - realOrder(b.p) || (a.e.status === "orange") - (b.e.status === "orange"));
   return `<section class="stack"><div class="spread"><div><h3>Sana uyabilecek gerçek burslar</h3><p class="small muted">Yaş, öğrenim, ortalama ve gelir bilgine göre seçildi. Kesin kararı kurum verir.</p></div><button class="btn sm" data-act="real-all">Tüm gerçek burslar</button></div>
     ${l.length ? `<div class="list">${l.map(({ p, e }) => `<div class="item click" data-act="open-prog" data-id="${p.id}"><div><strong>${esc(p.name)}</strong><div class="sub"><span>${esc(p.inst)}</span><span>${esc(p.short)}</span></div></div><div class="row">${e.status === "orange" ? `<span class="pill warn">! ${fitLabel(p, e)}</span>` : ""}${realPill(p)}</div></div>`).join("")}</div>` : `<div class="panel empty">Profiline uyan gerçek burs bulunamadı.</div>`}</section>`;
+}
+/** Sıralama: açık olanlar, yakında açılacaklar, tarihi bilinmeyenler, kapananlar */
+const realOrder = (p) => ["open", "soon", "ask", "closed"].indexOf(realState(p));
+const realEnd = (p) => (p.son && (p.son[1] || p.son[0])) || "";
+
+/* =========================================================
+   BELEDİYE BURSLARI: öğrencinin veya ailesinin oturduğu il/ilçeye göre gösterilir.
+   Başvuru bu sitede alınmaz. Bilgiler 14 Aralık 2026'da elle toplandı.
+   son: [başlangıç, bitiş]; bitiş null = kapandı ama günü bilinmiyor
+   src: "r" belediyenin kendi duyurusundan · adres = burs rehberi/haber (belediyeden doğrulanmalı)
+   ilk: yalnızca üniversiteye yeni başlayanlar
+   ========================================================= */
+const BUYUKSEHIR = ["Adana", "Ankara", "Antalya", "Aydın", "Balıkesir", "Bursa", "Denizli", "Diyarbakır", "Erzurum", "Eskişehir", "Gaziantep", "Hatay", "İstanbul", "İzmir", "Kahramanmaraş", "Kayseri", "Kocaeli", "Konya", "Malatya", "Manisa", "Mardin", "Mersin", "Muğla", "Ordu", "Sakarya", "Samsun", "Şanlıurfa", "Tekirdağ", "Trabzon", "Van"];
+const OB = (s) => "https://ogrenciburs.org/" + s + "/";
+const UNI = ["associate", "bachelor"], LIS = ["bachelor"], LISE = ["high_school"], UNIX = ["associate", "bachelor", "master", "phd"];
+const IHT = "Maddi desteğe ihtiyaç duymak", V100 = "Devlet üniversitesinde veya vakıf üniversitesinde %100 burslu okumak", YENI = "2026 YKS ile üniversiteye ilk kez yerleşmiş olmak", ORGUN = "Açıköğretim ve uzaktan eğitim kabul edilmez";
+const BEL_DATA = [
+  // ——— İstanbul ———
+  { il: "İstanbul", ilce: "Zeytinburnu", ad: "Lise Son Sınıf Eğitim Desteği", short: "3.500 ₺", benefit: "Bir defaya mahsus 3.500 ₺", lev: LISE, son: ["2026-12-04", "2026-12-31"], conds: ["12. sınıfta ve örgün eğitimde olmak", "En az 1 yıldır Zeytinburnu'nda oturmak"], url: "https://zeytinburnu.istanbul/guncel/lise-son-sinif-ogrencilerine-egitim-destegi-3-500-tl-2026/", src: "r" },
+  { il: "İstanbul", ilce: "Zeytinburnu", ad: "Üniversite Başarı Ödülü", short: "15.000 ₺", benefit: "Toplam 15.000 ₺", lev: LIS, ilk: 1, son: ["2026-09-01", "2026-09-30"], conds: [YENI, V100, "1 Ağustos 2025'ten beri Zeytinburnu'nda oturmak"], url: "https://zeytinburnu.istanbul/", src: OB("zeytinburnu-belediyesi-universite-basari-odulu") },
+  { il: "İstanbul", ilce: "Maltepe", ad: "Genç Üniversiteli Bursu", short: "4.000 ₺ / ay", benefit: "Aylık 4.000 ₺ × 10 ay", lev: LIS, yas: [null, 26], son: ["2026-10-15", "2026-10-21"], conds: ["Ara sınıflarda en az 2,25 ortalama", IHT, "Başka bir burs almamak (öğrenim kredisi engel değil)"], url: "https://universiteligencburs.maltepe.bel.tr/", src: "r" },
+  { il: "İstanbul", ilce: "Pendik", ad: "Yeni Üniversiteli Desteği", short: "20.000 ₺", benefit: "Toplam 20.000 ₺", lev: UNI, ilk: 1, son: ["2026-08-21", null], conds: [YENI, "Öğrencinin ve velisinin son 3 aydır Pendik'te oturması", ORGUN], url: "https://www.pendik.bel.tr/tr/haber/universitelilere-bu-yilki-destegimizi-20-bin-tl-yaptik-1", src: "r" },
+  { il: "İstanbul", ilce: "Sancaktepe", ad: "Ön Lisans ve Lisans Eğitim Desteği", short: "20.000 ₺", benefit: "20.000 ₺. İstanbul'da okuyanlara ayrıca 8 ay ulaşım desteği", lev: UNI, ilk: 1, son: ["2026-10-15", "2026-10-26"], conds: [YENI, "1 Temmuz 2026'dan önce Sancaktepe'de oturuyor olmak", "1 Ocak 2004'ten sonra doğmuş olmak"], url: "https://sancaktepe.bel.tr/sancaktepe/duyurular/sancaktepe-belediyesi-2026-yili-on-lisans-ve-lisans-egitim-destegi-basvuru-bilgileri/", src: "r" },
+  { il: "İstanbul", ilce: "Sultanbeyli", ad: "Eğitim Başarı Ödülü", short: "10.000–15.000 ₺", benefit: "Lisans 15.000 ₺, ön lisans 10.000 ₺. Ayrıca ulaşım desteği", lev: UNI, ilk: 1, son: ["2026-08-28", "2026-10-31"], conds: [YENI, "Ailenin en az 1 yıldır Sultanbeyli'de oturması", ORGUN], url: "https://www.sultanbeyli.bel.tr/haber/baskan-ali-tombastan-universiteli-genclere-mujde/", src: "r" },
+  { il: "İstanbul", ilce: "Esenler", ad: "Üniversite Eğitim Desteği", short: "20.000–200.000 ₺", benefit: "YKS sırasına göre tek seferde 20.000–200.000 ₺", lev: UNI, ilk: 1, yas: [16, 35], son: ["2026-08-18", "2026-09-19"], conds: ["2026 YKS'de ilk 100.000'e girmek", V100, "Son 6 aydır Esenler'de oturmak"], url: "https://esenler.bel.tr/haberler/genel/universiteli-genclere-200-bin-tlye-kadar-egitim-destegi/", src: "r" },
+  { il: "İstanbul", ilce: "Ümraniye", ad: "Üniversite Eğitim Desteği", short: "2.500 ₺ / ay", benefit: "Aylık 2.500 ₺ × 8 ay", lev: UNI, ilk: 1, yas: [18, 25], son: ["2026-09-15", "2026-10-02"], conds: [YENI, ORGUN], url: "https://umraniye.bel.tr/", src: OB("umraniye-belediyesi-egitim-destegi-bursu") },
+  { il: "İstanbul", ilce: "Bağcılar", ad: "Başarı Ödülü Bursu", short: "15.000 ₺", benefit: "3 taksitte toplam 15.000 ₺", lev: LIS, ilk: 1, son: ["2026-09-09", "2026-10-31"], conds: [YENI, V100, "En az 4 aydır Bağcılar'da oturmak"], url: "https://www.bagcilar.bel.tr/", src: OB("bagcilar-belediyesi-basari-odulu-bursu") },
+  { il: "İstanbul", ilce: "Arnavutköy", ad: "Üniversite Eğitim Desteği", short: "15.000 ₺", benefit: "3 taksitte toplam 15.000 ₺", lev: UNI, son: ["2026-09-28", "2026-10-16"], conds: [IHT], url: "https://sosyaldestek.arnavutkoy.bel.tr/", src: OB("arnavutkoy-belediyesi-egitim-destegi-burs-basvurulari") },
+  { il: "İstanbul", ilce: "Arnavutköy", ad: "İlkokul, Ortaokul ve Lise Desteği", short: "2.500 ₺", benefit: "Tek seferde 2.500 ₺", lev: LISE, son: ["2026-08-24", "2026-09-25"], conds: [IHT], url: "https://sosyaldestek.arnavutkoy.bel.tr/", src: OB("arnavutkoy-belediyesi-egitim-destegi-burs-basvurulari") },
+  { il: "İstanbul", ilce: "Bahçelievler", ad: "Kampüs Harçlığı", short: "8.000 ₺", benefit: "8 aya yayılan toplam 8.000 ₺", lev: UNIX, yas: [null, 30], son: ["2026-09-28", "2026-10-28"], conds: ["En az 3 yıldır Bahçelievler'de oturmak"], url: "https://onlinebasvuru.bahcelievler.bel.tr/", src: OB("bahcelievler-belediyesi-kampus-harcligi-bursu") },
+  { il: "İstanbul", ilce: "Kağıthane", ad: "Üniversite Bursu", short: "10.000 ₺", benefit: "Bir defada 10.000 ₺", lev: LIS, yas: [17, 29], son: ["2026-10-13", "2026-10-23"], conds: ["İstanbul dışındaki bir üniversitede okumak", "Sınıf tekrarı yapmamış olmak"], url: "https://www.kagithane.istanbul/", src: OB("kagithane-belediyesi-universite-burs-basvurulari") },
+  { il: "İstanbul", ilce: "Kartal", ad: "Üniversite Eğitim Desteği", lev: UNI, yas: [16, 25], son: ["2026-10-26", "2026-11-06"], conds: [V100, ORGUN], url: "https://www.kartal.bel.tr/", src: OB("kartal-belediyesi-universite-egitim-destegi") },
+  { il: "İstanbul", ilce: "Tuzla", ad: "Üniversite Bursu", lev: UNI, son: ["2026-09-15", "2026-10-31"], conds: ["Not ortalaması en az 2,00", "Sosyal yardım şartlarını taşımak"], url: "https://tuzla.bel.tr/", src: OB("tuzla-belediyesi-universite-bursu") },
+  { il: "İstanbul", ilce: "Üsküdar", ad: "Üniversiteli Ulaşım Desteği", short: "653 ₺ / ay", benefit: "Aylık 653 ₺ × 8 ay ulaşım desteği", lev: UNI, son: [null, "2026-09-30"], conds: ["İstanbul'da bir devlet üniversitesinde veya özel üniversitede en az %50 burslu okumak", ORGUN], url: "https://www.uskudar.bel.tr/", src: "https://www.kapsulhaberajansi.com/gundem/uskudar-da-universite-ogrencilerine-ulasim-desteginde-basvuru-suresi-30-eylul-e-uzatildi-52463" },
+  { il: "İstanbul", ilce: "Sarıyer", ad: "Eğitim Yardımı", lev: LISE, son: ["2026-09-07", "2026-10-05"], conds: ["İlkokul, ortaokul veya lise öğrencisi olmak"], url: "https://sariyer.bel.tr/haberler/sariyer-beledyes-2026-2027-egtm-yardimi-basvurulari-basladi-1", src: OB("sariyer-belediyesi-egitim-yardimi") },
+  { il: "İstanbul", ilce: "Bayrampaşa", ad: "Eğitim Desteği", lev: LISE, son: ["2026-09-28", "2026-10-23"], conds: ["İlkokul, ortaokul veya lise öğrencisi olmak"], url: "https://www.bayrampasa.bel.tr/", src: OB("bayrampasa-belediyesi-egitim-destegi-bursu") },
+  // ——— İzmir ———
+  { il: "İzmir", ad: "Üniversite Eğitim Desteği", lev: UNI, conds: ["Evde yapılan sosyal incelemeden geçmek", IHT], not: "Başvuru çevrim içi veya Buca ve Konak'taki danışma noktalarından yapılır. Son tarih haberde belirtilmemiş; belediyeye sor.", url: "https://bizvariz.izmir.bel.tr/", src: "https://www.yeniasir.com.tr/izmir/2026/10/21/izmirde-universite-ogrencilerine-egitim-destegi-basvuru-sartlari-neler" },
+  { il: "İzmir", ilce: "Bornova", ad: "Altın Gelecek Bursu", lev: UNI, conds: ["Akademik olarak başarılı olmak", IHT], not: "Burs gönüllü bağışçılardan gelir; belediye öğrenciyle bağışçıyı eşleştirir. Başvuru tarihini belediyeye sor.", url: "https://bornova.bel.tr/bornova-dan-genclere-altin-destek", src: "r" },
+  { il: "İzmir", ilce: "Karşıyaka", ad: "Karşıyaka'nın Filizleri", lev: UNI, son: ["2026-09-01", "2026-09-25"], conds: [IHT], not: "Burs bağışçıların katkısıyla verilir. Başvuru belediyedeki burs ofisine yapılır.", url: "https://www.karsiyaka.bel.tr/", src: "https://www.yenibakishaber.com/karsiyakanin-filizleri-yeni-donemde-de-ogrencilere-destek" },
+  { il: "İzmir", ilce: "Çiğli", ad: "Çiğli'nin Yıldızları Bursu", lev: LIS, son: ["2026-08-26", "2026-09-18"], conds: [], url: "https://www.cigli.bel.tr/", src: OB("cigli-belediyesi-ciglinin-yildizlari-bursu") },
+  { il: "İzmir", ilce: "Torbalı", ad: "Üniversite Eğitim Desteği", lev: UNI, yas: [17, 25], son: ["2026-09-07", "2026-10-15"], conds: ["Başvuruyu anne veya babanın yapması", "Sosyal yardım şartlarını taşımak"], url: "https://yardim.torbali.bel.tr/", src: OB("torbali-belediyesi-universite-egitim-destegi") },
+  // ——— Kocaeli ———
+  { il: "Kocaeli", ad: "Üniversite Eğitim Desteği", short: "3.000 ₺ / ay", benefit: "Aylık 3.000 ₺ × 10 ay", lev: UNIX, yas: [null, 30], son: ["2026-10-01", "2026-10-16"], conds: [V100, IHT, "T.C. vatandaşı olmak"], url: "https://burs.kocaeli.bel.tr/", src: OB("kocaeli-buyuksehir-belediyesi-egitim-destegi-bursu") },
+  { il: "Kocaeli", ad: "Lise Eğitim Desteği", short: "2.000 ₺ / ay", benefit: "Aylık 2.000 ₺ × 9 ay", lev: LISE, son: ["2026-10-01", "2026-10-16"], conds: ["Devlet okulunda veya özel okulda %100 burslu okumak", IHT], url: "https://burs.kocaeli.bel.tr/", src: OB("kocaeli-buyuksehir-belediyesi-egitim-destegi-bursu") },
+  { il: "Kocaeli", ilce: "Gebze", ad: "Üniversite Sosyal Destek Yardımı", short: "12.000 ₺", benefit: "Toplam 12.000 ₺", lev: LIS, ilk: 1, son: ["2026-09-01", null], conds: [YENI, "Öğrencinin ve velisinin son 6 aydır Gebze'de oturması", "Devlet üniversitesinde veya en az %75 burslu okumak"], url: "https://www.gebze.bel.tr/", src: OB("gebze-belediyesi-egitim-destegi-bursu") },
+  { il: "Kocaeli", ilce: "Körfez", ad: "Üniversite Eğitim Desteği", short: "15.000 ₺", benefit: "2 taksitte toplam 15.000 ₺", lev: LIS, ilk: 1, yas: [null, 23], son: ["2026-09-28", "2026-10-23"], conds: [YENI, V100, "Ailenin son 6 aydır Körfez'de oturması", "Sosyal yardım şartlarını taşımak"], url: "https://www.korfez.bel.tr/", src: "https://www.kocaelimeydan.com/korfez-belediyesinden-15-bin-tl-egitim-destegi" },
+  { il: "Kocaeli", ilce: "Kandıra", ad: "Üniversite Eğitim Desteği", short: "15.000 ₺", benefit: "Bir defaya mahsus 15.000 ₺", lev: LIS, ilk: 1, son: ["2026-10-12", "2026-10-30"], conds: [YENI, V100, "Öğrencinin ve ailesinin Kandıra'da oturması"], url: "https://www.kandira.bel.tr/", src: "https://www.kocaelimeydan.com/kandira-belediyesinden-universite-ogrencilerine-15-bin-tl-egitim-destegi" },
+  // ——— Mersin, Diyarbakır, Van, Şanlıurfa, Adıyaman ———
+  { il: "Mersin", ad: "Öğrenim Yardımı", short: "10.000–30.000 ₺", benefit: "2 yıllık 10.000 ₺, 4 yıllık 20.000 ₺, 5 yıllık 25.000 ₺, 6 yıllık 30.000 ₺", lev: UNI, ilk: 1, son: ["2026-09-21", "2026-10-16"], conds: [YENI, V100, "Anne veya babanın Mersin'de oturması"], url: "https://www.mersin.bel.tr/", src: OB("mersin-buyuksehir-belediyesi-ogrenim-yardimi-bursu") },
+  { il: "Mersin", ilce: "Yenişehir", ad: "Karşılıksız Eğitim Desteği", short: "10.000–25.000 ₺", benefit: "2 yıllık 10.000 ₺, 4 yıllık 18.000 ₺, 5 yıllık 20.000 ₺, 6 yıllık 25.000 ₺", lev: UNI, ilk: 1, son: [null, "2026-12-31"], conds: [YENI, "Son 6 aydır Yenişehir'de oturmak (kendisi, annesi veya babası)", V100, "Hazırlık sınıfı da başvurabilir"], not: "Öğrenci belgesi ve tarihçeli yerleşim yeri belgesi PDF olarak yüklenir.", url: "https://apps.yenisehir.bel.tr/egitim_destegi", src: "r" },
+  { il: "Diyarbakır", ad: "Üniversite Eğitim Desteği", short: "25.000 ₺", benefit: "2 taksitte toplam 25.000 ₺", lev: UNI, ilk: 1, yas: [null, 30], son: ["2026-10-07", "2026-10-25"], conds: [YENI, V100, "21 Temmuz 2026'dan önce Diyarbakır'da oturuyor olmak"], url: "https://egitimdestek.diyarbakir.bel.tr/", src: OB("diyarbakir-belediyesi-universite-bursu") },
+  { il: "Diyarbakır", ilce: "Kayapınar", ad: "Üniversite Eğitim Desteği", short: "25.000 ₺", benefit: "Tek seferde 25.000 ₺", lev: UNI, yas: [null, 30], son: ["2026-10-05", "2026-10-17"], conds: [YENI + " (en az %40 engelli öğrenciler her sınıftan başvurabilir, yaş şartı aranmaz)", V100, "5 Ekim 2026'dan önce Kayapınar'da oturuyor olmak"], url: "https://kayapinar.bel.tr/", src: OB("kayapinar-belediyesi-egitim-destegi-bursu") },
+  { il: "Van", ilce: "Gürpınar", ad: "Üniversite Eğitim Desteği", short: "15.000 ₺", benefit: "15.000 ₺", lev: UNI, yas: [null, 29], son: [null, "2026-12-21"], conds: ["Kendisinin veya anne babasının en az 2 aydır Gürpınar'da oturması", "Tam zamanlı çalışmamak", "Örgün eğitimde okumak", "T.C. vatandaşı olmak"], not: "Başvuru belediyeye şahsen veya aile aracılığıyla yapılır. Tutar basın haberinden, diğer bilgiler belediyeden.", url: "https://www.gurpinar.bel.tr/haber/gurpinar-belediyesi-nden-universite-ogrencilerine-egitim-destegi", src: "r" },
+  { il: "Van", ilce: "Çatak", ad: "Üniversite Eğitim Desteği", lev: UNI, son: ["2026-10-01", "2026-11-30"], conds: ["Örgün eğitimde okumak"], url: "https://catak.bel.tr/", src: "r" },
+  { il: "Şanlıurfa", ilce: "Birecik", ad: "Üniversite Eğitim Desteği", short: "10.000 ₺", benefit: "Bir defaya mahsus 10.000 ₺", lev: LIS, ilk: 1, son: [null, "2026-12-31"], conds: [YENI, "Devlet üniversitesinde 4 yıllık bir bölüm okumak"], not: "Başvuru, belediyenin Kültür, Sanat ve Sosyal İşler Müdürlüğüne şahsen yapılır.", url: "https://www.birecik.bel.tr/", src: "https://www.ajansurfa.com/haber/28706361/sanliurfadaki-belediyeden-ogrencilere-10-bin-tl" },
+  { il: "Adıyaman", ilce: "Merkez", ad: "Kayıt ve Yol Desteği", short: "8.000–16.000 ₺", benefit: "YKS sırasına göre 8.000–16.000 ₺", lev: LIS, ilk: 1, conds: ["2026 YKS'de ilk 50.000'e girmek", "Adıyaman merkez nüfusuna kayıtlı olmak ve orada oturmak", V100], not: "Son başvuru günü haberde belirtilmemiş; belediyeye sor.", url: "https://www.adiyaman.bel.tr/", src: "https://adiyamanekspres.com.tr/haber/baskan-tutdereden-universiteyi-kazanan-ogrencilere-16-bin-tlye-varan-destek-67926" },
+  { il: "Adıyaman", ilce: "Samsat", ad: "Üniversite Bursu", lev: ["associate", "bachelor", "master"], son: ["2026-01-01", "2026-01-15"], conds: [], url: "https://www.samsat.bel.tr/", src: OB("samsat-belediyesi-universite-bursu") },
+  // ——— Diğer büyükşehirler ———
+  { il: "Antalya", ad: "Üniversite Eğitim Desteği", short: "20.000 ₺", benefit: "2 taksitte toplam 20.000 ₺", lev: LIS, son: ["2026-09-23", "2026-10-11"], conds: [IHT, V100, ORGUN], url: "https://www.antalya.bel.tr/", src: OB("antalya-belediyesi-egitim-destegi-bursu") },
+  { il: "Bursa", ad: "Üniversite Eğitim Desteği", lev: UNI, yas: [null, 26], son: ["2026-10-19", "2026-11-01"], conds: ["Anne babanın Bursa'da oturması", "Ara sınıflarda en az 2,00 ortalama", IHT], url: "https://egitimdestek.bursa.bel.tr/", src: OB("bursa-belediyesi-egitim-destegi-burs-basvurusu") },
+  { il: "Denizli", ad: "Üniversite Öğrenim Yardımı", short: "11.000 ₺'ye kadar", benefit: "Bir defaya mahsus en fazla 11.000 ₺ ayni yardım", lev: UNI, yas: [null, 30], son: ["2026-09-28", "2026-10-16"], conds: ["Ailenin Denizli'de oturması ve Denizli dışında okumak", "Hane gelirinin iki asgari ücreti aşmaması"], url: "https://www.denizli.bel.tr/", src: OB("denizli-belediyesi-universite-egitim-destegi-bursu") },
+  { il: "Denizli", ilce: "Pamukkale", ad: "Ortaokul ve Lise Bursu", short: "1.500 ₺ / ay", benefit: "Aylık 1.500 ₺ × 8 ay", lev: LISE, son: ["2026-09-10", "2026-10-02"], conds: ["5–12. sınıfta okumak", "Devlet okulunda okumak"], url: "https://www.pamukkale.bel.tr/", src: OB("pamukkale-belediyesi-egitim-destegi-bursu") },
+  { il: "Eskişehir", ad: "Eğitim Desteği", short: "3.000 ₺ / ay", benefit: "Aylık 3.000 ₺ × 9 ay (Ekim–Haziran)", lev: UNI, yas: [null, 24], son: ["2026-10-01", "2026-10-11"], conds: ["Ailenin Eskişehir'de oturması", "Ön lisansta yalnızca kırsal ilçelerde oturan ailelerin çocukları", V100], url: "https://basvuru.eskisehir.bel.tr/egitimdestek/", src: "r" },
+  { il: "Hatay", ad: "YKS Başarı Bursu", short: "30.000 ₺", benefit: "Toplam 30.000 ₺", lev: LIS, ilk: 1, yas: [null, 26], son: ["2026-09-28", "2026-10-11"], conds: ["2026 YKS'de ilk 10.000'e girmek (şehit ve gazi çocukları ile depremde uzuv kaybı yaşayanlarda aranmaz)", V100, "1 Eylül 2026'dan önce Hatay'da oturuyor olmak"], url: "https://egitimdestek.hatay.bel.tr/", src: OB("hatay-belediyesi-egitim-destegi-bursu") },
+  { il: "Kahramanmaraş", ad: "YKS Eğitim Desteği", short: "9.000–18.000 ₺", benefit: "YKS sırasına göre 9.000–18.000 ₺", lev: LIS, ilk: 1, son: ["2026-08-12", null], conds: ["2026 YKS'de ilk 10.000'e girmek", V100, "Öğrencinin ve velisinin Kahramanmaraş'ta oturması"], url: "https://kahramanmaras.bel.tr/", src: OB("kahramanmaras-belediyesi-yks-lgs-egitim-destegi") },
+  { il: "Kayseri", ad: "Üniversitede Öğrencisi Okuyan Aile Desteği", short: "10.000 ₺", benefit: "Aileye 10.000 ₺ nakdi yardım", lev: UNI, yas: [null, 29], son: ["2026-10-01", "2026-10-31"], conds: ["Başvuruyu anne veya babanın yapması", "Kişi başı gelirin 9.358,50 ₺'den veya ailenin toplam gelirinin 56.151 ₺'den az olması", V100], url: "https://www.kayseri.bel.tr/", src: OB("kayseri-belediyesi-universite-nakdi-yardim-bursu") },
+  { il: "Konya", ad: "Üniversite Eğitim Desteği", short: "15.000 ₺", benefit: "3 taksitte toplam 15.000 ₺", lev: LIS, son: ["2026-10-14", "2026-11-30"], conds: ["Ailenin Konya'da oturması", "Dar gelirli aile olmak", V100], url: "https://www.konya.bel.tr/", src: OB("konya-buyuksehir-belediyesi-universiteli-bursu") },
+  { il: "Manisa", ad: "Üniversite Eğitim Desteği", lev: UNI, son: ["2026-08-03", "2026-10-15"], conds: ["Ailenin Manisa'da oturması", V100], url: "https://manisa.bel.tr/", src: OB("manisa-belediyesi-egitim-destegi-bursu") },
+  { il: "Tekirdağ", ad: "Üniversite Eğitim Desteği", short: "18.000 ₺", benefit: "Güz 9.000 ₺ + bahar 9.000 ₺", lev: UNI, son: ["2026-10-08", null], conds: ["Hane gelirinin iki net asgari ücreti aşmaması"], not: "Bahar döneminde başvuranlar yalnızca bahar ödemesini alır; bahar başvurusunun tarihini belediyeye sor.", url: "https://www.tekirdag.bel.tr/", src: OB("tekirdag-belediyesi-egitim-destegi-bursu") },
+  { il: "Tekirdağ", ilce: "Çorlu", ad: "Çorlu'nun Filizleri Bursu", short: "5.500 ₺ / ay", benefit: "Aylık 5.500 ₺ × 9 ay", lev: UNI, yas: [null, 25], son: ["2026-09-14", "2026-10-16"], conds: ["Ailenin Çorlu'da oturması", "Sınıf tekrarı yapmamış olmak", IHT], url: "https://www.corlu.bel.tr/haber/1/6930/corlunun-filizleri-icin-burs-basvurulari-14-eylulde-basliyor", src: OB("corlu-belediyesi-corlunun-filizleri-bursu") },
+  // ——— İl belediyeleri ve diğer ilçeler ———
+  { il: "Bartın", ilce: "Merkez", ad: "Üniversite Bursu", short: "1.500 ₺ / ay", benefit: "Aylık 1.500 ₺", lev: UNI, yas: [null, 24], son: ["2026-08-24", "2026-09-11"], conds: ["Kendisinin veya anne babasından birinin Bartın merkez mahallelerinde oturması", "Ara sınıflarda en az 2,00 ortalama", "Sınıf tekrarı yapmamış olmak"], url: "https://www.bartin.bel.tr/burs-basvurulari-24-agustosta-basliyor", src: OB("bartin-belediyesi-universite-bursu") },
+  { il: "Bilecik", ilce: "Merkez", ad: "Bi-Genç Üniversiteli Desteği", short: "12.000 ₺", benefit: "2 taksitte toplam 12.000 ₺", lev: UNI, yas: [null, 25], son: ["2026-11-16", "2026-11-27"], conds: ["Birinci ikametgâhın Bilecik'te olması", V100], url: "https://bigencuniversiteli.bilecik.bel.tr/", src: OB("bilecik-belediyesi-bigenc-universiteli-bursu") },
+  { il: "Çanakkale", ilce: "Merkez", ad: "Öğrenim Yardımı", lev: UNI, son: ["2026-09-07", "2026-10-02"], conds: ["Ailenin Çanakkale merkezde oturması", "Sınıf tekrarı yapmamış olmak", IHT], url: "https://www.canakkale.bel.tr/tr/sayfa/1140-haberler/11831-universite-ogrencileri-icin-ogrenim-yardimi-basvurulari-basliyor", src: "r" },
+  { il: "Osmaniye", ilce: "Merkez", ad: "Üniversite Eğitim Desteği", short: "10.000 ₺", benefit: "2 taksitte toplam 10.000 ₺", lev: LIS, ilk: 1, son: [null, "2026-09-30"], conds: [YENI, ORGUN], url: "https://www.osmaniye.bel.tr/", src: "https://www.akdenizgazetesi.com/osmaniye-belediyesinden-egitim-destegi" },
+  { il: "Muğla", ilce: "Bodrum", ad: "İlkokul, Ortaokul ve Lise Bursu", lev: LISE, son: ["2026-07-20", "2026-07-31"], conds: ["Karne ve başarı belgesiyle şahsen başvurmak"], url: "https://www.bodrum.bel.tr/haber.php?id=10476/BODRUM_BELEDIYESINDEN_OGRENCILERE_BURS_DESTEGI", src: "r" },
+  { il: "Muğla", ilce: "Fethiye", ad: "Kırtasiye ve Üniforma Desteği", lev: LISE, son: ["2026-07-27", "2026-08-28"], conds: [IHT], url: "https://www.fethiye.bel.tr/21979/ogrencilere-egitim-destegi", src: OB("fethiye-belediyesi-kirtasiye-destegi") },
+];
+const belAd = (il, ilce) => (!ilce ? `${il} Büyükşehir Belediyesi` : ilce === "Merkez" ? `${il} Belediyesi` : `${ilce} Belediyesi, ${il}`);
+const BEL_PROGRAMS = BEL_DATA.map((b, i) => ({
+  id: 9101 + i, il: b.il, ilce: b.ilce || "", bel: true, name: `${b.ilce && b.ilce !== "Merkez" ? b.ilce : b.il} ${b.ad}`, inst: belAd(b.il, b.ilce), short: b.short || "Tutar belirtilmemiş", benefit: b.benefit || "Tutar duyuruda belirtilmemiş; belediyeye sor",
+  desc: `${b.ilce && b.ilce !== "Merkez" ? `${b.ilce}, ${b.il}` : b.il}${b.ilce === "Merkez" ? " merkezinde" : " sınırlarında"} oturan ${b.lev === LISE ? "lise" : "üniversite"} öğrencilerine belediyenin verdiği destek.`,
+  url: b.url, son: b.son || null, conds: b.conds, docs: b.not || "", src: b.src,
+  real: true, external: true, ongoing: true, type: "scholarship", start: (b.son && (b.son[0] || b.son[1])) || "2026-09-01", end: "2099-12-31", active: true,
+  criteria: { required_documents: [], rules: [R_("residence", "place", `${b.il}|${b.ilce || ""}`), LEV(...b.lev), ...(b.ilk ? [R_("grade_level", "lte", 1)] : []), ...(b.yas && b.yas[0] ? [R_("age", "gte", b.yas[0])] : []), ...(b.yas ? [R_("age", "lte", b.yas[1])] : [])] },
+}));
+{ // İBB desteği de oturulan yere bağlı
+  const ibb = REAL_PROGRAMS.find((p) => p.id === 9015); Object.assign(ibb, { bel: true, il: "İstanbul", ilce: "" }); ibb.criteria.rules.unshift(R_("residence", "place", "İstanbul|"));
+}
+REAL_PROGRAMS.push(...BEL_PROGRAMS);
+
+/* ---------- Kişinin belediyeleri ---------- */
+/** Öğrencinin ve (farklıysa) ailesinin oturduğu yerler: ["Mersin|Yenişehir", …] */
+const placesOf = (p) => [...new Set([p && p.city ? `${p.city}|${p.district || ""}` : "", p && p.fcity ? `${p.fcity}|${p.fdistrict || ""}` : ""].filter(Boolean))];
+const placeText = (s) => { const [il, ilce] = s.split("|"); return ilce ? `${ilce}, ${il}` : il; };
+const inPlace = (places, t) => { const [il, ilce] = t.split("|"); return places.some((x) => { const [a, b] = x.split("|"); return a === il && (!ilce || b === ilce); }); };
+const belHere = (p, prof) => !p.bel || inPlace(placesOf(prof), `${p.il}|${p.ilce}`);
+const belSearch = (ad) => `https://www.google.com/search?q=${encodeURIComponent(ad + " üniversite öğrencisi burs eğitim desteği başvuru")}`;
+/** Bir yerin belediyeleri: önce ilçe, sonra il */
+function belOf(place) {
+  const [il, ilce] = place.split("|"); const out = [];
+  if (ilce) out.push({ il, ilce }); if (BUYUKSEHIR.includes(il)) out.push({ il, ilce: "" });
+  return out.map((b) => ({ ...b, ad: belAd(b.il, b.ilce), list: DB.programs.filter((p) => p.bel && p.active && p.il === b.il && p.ilce === b.ilce) }));
+}
+function belRows(place, cid) {
+  return belOf(place).map((b) => (b.list.length ? b.list.map((p) => {
+    const e = cid ? evaluate(p, cid) : null;
+    return `<div class="item click" data-act="open-prog" data-id="${p.id}"><div><strong>${esc(p.name)}</strong><div class="sub"><span>${esc(p.inst)}</span><span>${esc(p.short)}</span></div></div><div class="row">${e && e.status !== "green" ? `<span class="pill ${COLOR[e.status].cls}">${COLOR[e.status].icon} ${fitLabel(p, e)}</span>` : ""}${realPill(p)}</div></div>`;
+  }).join("") : `<div class="item"><div><strong>${esc(b.ad)}</strong><div class="sub"><span>Bu belediyenin bursuna dair kaydımız yok; yine de olabilir.</span></div></div><a class="btn sm" href="${esc(belSearch(b.ad))}" target="_blank" rel="noopener noreferrer">İnternette ara ↗</a></div>`)).join("");
+}
+function belSection(cid) {
+  const prof = DB.profiles[cid] || {}; const pl = placesOf(prof);
+  const eksik = pl.some((x) => x.endsWith("|"));
+  return `<section class="stack"><div class="spread"><div><h3>Belediyenin bursları</h3><p class="small muted">${pl.length ? `${pl.map((x) => esc(placeText(x))).join(" ve ")} için. ` : ""}Belediyeler genelde senin veya ailenin oturduğu yere bakar.</p></div><div class="row"><button class="btn sm" data-act="nav" data-v="profile">${prof.fcity ? "Yerleri değiştir" : "Ailenin yerini ekle"}</button><button class="btn sm" data-act="bel-all">Tüm belediyeler</button></div></div>
+    ${!pl.length ? `<div class="panel empty">Belediye burslarını görmek için profiline il ve ilçe ekle.</div>` : `${eksik ? `<div class="note info">İlçeni de seçersen ilçe belediyesinin burslarını da gösteririz.</div>` : ""}<div class="list">${[...new Set(pl)].map((x) => belRows(x, cid)).join("")}</div>`}</section>`;
 }
 
 /* =========================================================
@@ -2061,7 +2181,7 @@ function liveRender() {
   const a = document.activeElement; const focus = a && a.id && a.closest && a.closest("#app") ? [a.id, a.selectionStart, a.selectionEnd] : null;
   const md = $(".modal"), top = md ? md.scrollTop : 0;
   rerender();
-  typing.forEach(([id, v]) => { const e = document.getElementById(id); if (!e) return; if (id === "p-district") { const c = $("#p-city"); if (c) { e.innerHTML = districtOpts(c.value, v); e.disabled = !c.value; } } e.value = v; });
+  typing.forEach(([id, v]) => { const e = document.getElementById(id); if (!e) return; if (id === "p-fdistrict") { const c = $("#p-fcity"); if (c) { e.innerHTML = districtOpts(c.value, v); e.disabled = !c.value; } } if (id === "p-district") { const c = $("#p-city"); if (c) { e.innerHTML = districtOpts(c.value, v); e.disabled = !c.value; } } e.value = v; });
   if ($("#p-edu") && $("#student-fields")) $("#student-fields").hidden = !$("#p-edu").value || $("#p-edu").value === "not_student";
   if (focus) { const e = document.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { if (focus[1] != null) e.setSelectionRange(focus[1], focus[2]); } catch (x) {} } }
   const m2 = $(".modal"); if (m2) m2.scrollTop = top;
@@ -2259,7 +2379,7 @@ const ENUMS = {
 const FIELDS = {
   age: "Yaş", is_student: "Öğrenci olmak", gpa: "GNO", per_capita_income: "Kişi başı gelir",
   household_income: "Hane geliri", household_size: "Hane kişi sayısı", city: "İl",
-  education_status: "Öğrenim durumu", employment_status: "Çalışma durumu", housing_status: "Konut durumu", grade_level: "Sınıf",
+  residence: "Oturulan yer", education_status: "Öğrenim durumu", employment_status: "Çalışma durumu", housing_status: "Konut durumu", grade_level: "Sınıf",
 };
 const OPS = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤" };
 const CITIES = Object.keys(ILLER).sort((a, b) => a.localeCompare(b, "tr"));
@@ -2585,6 +2705,7 @@ function fieldValue(p, f) {
     case "household_income": return blank(p.income) ? null : Number(p.income);
     case "household_size": return blank(p.hh) ? null : Number(p.hh);
     case "city": return blank(p.city) ? null : p.city;
+    case "residence": { const l = placesOf(p); return l.length ? l : null; }
     case "education_status": return blank(p.edu) ? null : p.edu;
     case "employment_status": return blank(p.emp) ? null : p.emp;
     case "housing_status": return blank(p.housing) ? null : p.housing;
@@ -2597,11 +2718,13 @@ function check(op, v, t) {
     case "eq": return v === t; case "ne": return v !== t;
     case "gt": return v > t; case "gte": return v >= t; case "lt": return v < t; case "lte": return v <= t;
     case "between": return v >= t[0] && v <= t[1];
+    case "place": return inPlace(v, t);
     case "in": return t.includes(v); case "not_in": return !t.includes(v);
   }
   return false;
 }
 function fmtVal(field, v) {
+  if (field === "residence") return [].concat(v).map(placeText).join(" · ");
   if (field === "per_capita_income" || field === "household_income") return tl(v);
   if (ENUMS[field] && ENUMS[field][v]) return ENUMS[field][v];
   if (typeof v === "boolean") return v ? "Evet" : "Hayır";
@@ -2610,6 +2733,7 @@ function fmtVal(field, v) {
 function ruleText(r) {
   const L = FIELDS[r.field] || r.field;
   if (r.field === "is_student") return r.value ? "Öğrenci olmak" : "Öğrenci olmamak";
+  if (r.op === "place") return `Kendisi veya ailesi burada oturmalı: ${placeText(r.value)}`;
   if (r.op === "between") return `${L} ${r.value[0]}–${r.value[1]} arası`;
   if (r.op === "in") return `${L}: ${r.value.map((v) => fmtVal(r.field, v)).join(" / ")}`;
   if (r.op === "not_in") return `${L}: ${r.value.map((v) => fmtVal(r.field, v)).join(" / ")} dışında`;
@@ -2813,6 +2937,7 @@ function vHome(u) {
   ${comp < 100 ? `<div class="note info spread"><span>Profilin %${comp} dolu. Eksik bilgiler uygunluk sonucunu “bilgi eksik” olarak işaretler.</span><button class="btn sm primary" data-act="nav" data-v="profile">Profili tamamla</button></div>` : ""}
   ${action.map((a) => `<div class="note spread"><span><strong>${esc(progById(a.programId).name)}</strong> başvurunda eksik belge var: ${esc(a.note)}</span><button class="btn sm" data-act="open-app" data-id="${a.id}">Belgeyi yükle</button></div>`).join("")}
   ${(() => { const exp = (DB.wallet[cid] || []).filter((d) => ["soon", "expired"].includes(docState(d).key)); return exp.length ? `<div class="note spread"><span>${exp.map((d) => esc(DOC_TYPES[d.type])).join(", ")} belgesinin süresi ${exp.some((d) => docState(d).key === "expired") ? "doldu veya dolmak üzere" : "dolmak üzere"}.</span><button class="btn sm" data-act="nav" data-v="wallet">Belgelerime git</button></div>` : ""; })()}
+  ${belSection(cid)}
   ${realSection(cid)}
   ${valueHero(m)}
   ${matchesSection(m)}
@@ -2835,10 +2960,10 @@ function vHome(u) {
     ${appList(open.length ? open : apps.slice(0, 3))}
   </section>`;
 }
-const dlText = (p) => (p.real ? (realState(p) === "closed" ? "Başvuru kapalı" : realState(p) === "open" ? `${daysLeft(p.son[1])} gün kaldı` : `${fmtDate(p.son[0])} açılıyor`) : p.ongoing ? "Sürekli kampanya" : `${daysLeft(p.end)} gün kaldı`);
+const dlText = (p) => (p.real ? (!p.son ? "Tarihi belediyeye sor" : realState(p) === "closed" ? "Başvuru kapalı" : realState(p) === "open" ? `${daysLeft(p.son[1])} gün kaldı` : `${fmtDate(p.son[0])} açılıyor`) : p.ongoing ? "Sürekli kampanya" : `${daysLeft(p.end)} gün kaldı`);
 const dlCls = (p) => (!p.ongoing && daysLeft(p.end) <= 7 ? "deadline-soon" : "muted");
-const extLink = (p, cls = "btn primary") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${p.real ? (realState(p) === "open" ? "Resmî sitede başvur" : "Resmî sayfaya git") : "Kampanya sayfasına git"} ↗</a>`;
-const extNote = (p) => (p.real ? "Bu burs gerçektir ve başvurusu kurumun kendi sitesinden yapılır. Sosyal Burs Rehberim bu kurumla bağlantılı değildir; tutar ve şartlar değişebilir, başvurmadan önce resmî sayfayı kontrol et." : EXT_NOTE);
+const extLink = (p, cls = "btn primary") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${p.bel ? "Belediyenin sayfasına git" : p.real ? (realState(p) === "open" ? "Resmî sitede başvur" : "Resmî sayfaya git") : "Kampanya sayfasına git"} ↗</a>`;
+const extNote = (p) => (p.bel ? "Bu destek gerçektir ve başvurusu belediyeye yapılır. Sosyal Burs Rehberim belediyeyle bağlantılı değildir; tutar ve şartlar değişebilir, başvurmadan önce belediyenin duyurusunu kontrol et." : p.real ? "Bu burs gerçektir ve başvurusu kurumun kendi sitesinden yapılır. Sosyal Burs Rehberim bu kurumla bağlantılı değildir; tutar ve şartlar değişebilir, başvurmadan önce resmî sayfayı kontrol et." : EXT_NOTE);
 const EXT_NOTE = "Kampanya markanın kendi sitesinde yürütülür; öğrencilik doğrulaması orada okul e-postası veya öğrenci belgesiyle yapılır. Fiyat ve koşullar değişebilir.";
 /** Kriterlerini sağladığı (zorunlu kural başarısız veya bilinmeyen yok), henüz başvurmadığı açık programlar */
 function matches(cid) {
@@ -2890,7 +3015,7 @@ function vSupports(u) {
   const cid = subjectId(); if (!cid) return guardianBanner();
   const f = S.filters.sup || "all"; const ft = S.filters.supType || "all";
   const order = { green: 0, orange: 1, red: 2 };
-  let ev = DB.programs.filter((x) => x.active).map((x) => ({ p: x, e: evaluate(x, cid) }));
+  let ev = DB.programs.filter((x) => x.active && belHere(x, DB.profiles[cid])).map((x) => ({ p: x, e: evaluate(x, cid) }));
   if (f !== "all") ev = ev.filter((x) => x.e.status === f);
   if (ft !== "all") ev = ev.filter((x) => x.p.type === ft);
   ev.sort((a, b) => order[a.e.status] - order[b.e.status] || progGroup(a.p) - progGroup(b.p) || a.p.end.localeCompare(b.p.end));
@@ -2948,6 +3073,8 @@ function vProfile(u) {
       <label>Telefon<input id="p-phone" name="phone" value="${esc(p.phone || "")}" placeholder="05xx xxx xx xx"></label>
       <label>İl<select id="p-city" name="city" data-change="pcity"><option value="">Seçiniz</option>${CITIES.map((x) => `<option ${p.city === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
       <label>İlçe<select id="p-district" name="district" ${p.city ? "" : "disabled"}>${districtOpts(p.city, p.district)}</select></label>
+      <label>Memleket: ailenin oturduğu il<select id="p-fcity" name="fcity" data-change="fcity"><option value="">Benimle aynı yerde</option>${CITIES.map((x) => `<option ${p.fcity === x ? "selected" : ""}>${x}</option>`).join("")}</select><span class="small muted">Farklıysa seç; oranın belediye burslarını da gösterelim.</span></label>
+      <label>Ailenin oturduğu ilçe<select id="p-fdistrict" name="fdistrict" ${p.fcity ? "" : "disabled"}>${districtOpts(p.fcity, p.fdistrict)}</select></label>
       <label>Hane aylık geliri (₺)<input id="p-income" name="income" type="number" min="0" step="100" value="${esc(p.income ?? "")}"></label>
       <label>Hanedeki kişi sayısı<input id="p-hh" name="hh" type="number" min="1" value="${esc(p.hh ?? "")}"></label>
       <label>Çalışma durumu<select id="p-emp" name="emp">${opt(ENUMS.employment_status, p.emp)}</select></label>
@@ -3223,7 +3350,7 @@ function editProgModal(p) {
 /* =========================================================
    BURS VE SİGORTA PORTALI (herkese açık katalog)
    ========================================================= */
-const CAT_TABS = [["focus", "Burs + sigorta"], ["real", "Gerçek burslar"], ["scholarship", "Burslar"], ["insurance", "Sigorta / sağlık"], ["cash", "Nakdi"], ["in_kind", "Ayni"], ["discount", "İndirim"], ["campaign", "Öğrenci kampanyaları"], ["all", "Tümü"]];
+const CAT_TABS = [["focus", "Burs + sigorta"], ["real", "Gerçek burslar"], ["bel", "Belediye bursları"], ["scholarship", "Burslar"], ["insurance", "Sigorta / sağlık"], ["cash", "Nakdi"], ["in_kind", "Ayni"], ["discount", "İndirim"], ["campaign", "Öğrenci kampanyaları"], ["all", "Tümü"]];
 const CAT_COLS = [
   ["Yaş", ["age"]], ["Öğrenim", ["is_student", "education_status", "grade_level"]], ["GNO", ["gpa"]],
   ["Gelir", ["per_capita_income", "household_income"]], ["Hane / konut / iş", ["household_size", "housing_status", "employment_status"]], ["İl", ["city"]],
@@ -3244,12 +3371,15 @@ function catalogList() {
   const f = S.filters; const tab = f.cat || "focus"; const q = (f.catQ || "").toLocaleLowerCase("tr"); const sort = f.catSort || "end";
   let list = DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0);
   if (tab === "focus") list = list.filter((p) => ["scholarship", "insurance"].includes(p.type));
-  else if (tab === "real") list = list.filter((p) => p.real);
+  else if (tab === "real") list = list.filter((p) => p.real && !p.bel);
+  else if (tab === "bel") list = list.filter((p) => p.bel);
   else if (tab !== "all") list = list.filter((p) => p.type === tab);
   if (f.catCity) list = list.filter((p) => !p.criteria.rules.some((r) => r.field === "city" && r.required !== false && ((r.op === "in" && !r.value.includes(f.catCity)) || (r.op === "not_in" && r.value.includes(f.catCity)) || (r.op === "eq" && r.value !== f.catCity))));
+  if (tab !== "bel" && !f.catCity && !q) list = list.filter((p) => !p.bel || realState(p) === "open"); // hepsi kendi sekmesinde
+  if (f.catCity) list = list.filter((p) => !p.bel || (p.il === f.catCity && (!f.catDist || !p.ilce || p.ilce === f.catDist)));
   if (q) list = list.filter((p) => (p.name + " " + p.inst + " " + (p.benefit || "") + " " + p.desc).toLocaleLowerCase("tr").includes(q));
   const cmp = { end: (a, b) => (a.ongoing ? 1 : 0) - (b.ongoing ? 1 : 0) || a.end.localeCompare(b.end), name: (a, b) => a.name.localeCompare(b.name, "tr"), rules: (a, b) => a.criteria.rules.length - b.criteria.rules.length || a.end.localeCompare(b.end), type: (a, b) => (PROGRAM_TYPES[a.type] || "").localeCompare(PROGRAM_TYPES[b.type] || "", "tr") || a.end.localeCompare(b.end) }[sort];
-  return list.sort((a, b) => progGroup(a) - progGroup(b) || (a.real && sort === "end" ? (realState(a) === "closed") - (realState(b) === "closed") || b.son[1].localeCompare(a.son[1]) : cmp(a, b)));
+  return list.sort((a, b) => progGroup(a) - progGroup(b) || (a.real && sort === "end" ? realOrder(a) - realOrder(b) || realEnd(b).localeCompare(realEnd(a)) : cmp(a, b)));
 }
 function catalogCard(p, cid) {
   const e = cid ? evaluate(p, cid) : null; const dl = daysLeft(p.end);
@@ -3271,15 +3401,15 @@ function catalogCard(p, cid) {
 function catalogTable(list) {
   const cell = (p, fields) => { const rs = p.criteria.rules.filter((r) => fields.includes(r.field)); return rs.length ? rs.map((r) => `${esc(ruleShort(r))}${r.required === false ? ' <span class="muted">(öncelik)</span>' : ""}`).join("<br>") : '<span class="muted">—</span>'; };
   return `<div class="tablewrap"><table class="cmp"><thead><tr><th>Program</th><th>Tür</th><th>Sağlanan destek</th>${CAT_COLS.map(([h]) => `<th>${h}</th>`).join("")}<th>Belgeler</th><th>Son başvuru</th></tr></thead><tbody>
-    ${list.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><span class="muted small">${esc(p.inst)}</span>${isTrial(p) ? `<br>${trialPill(p)}` : ""}</td><td>${PROGRAM_TYPES[p.type] || p.type}</td><td>${esc(p.benefit || "—")}</td>${CAT_COLS.map(([, fs]) => `<td>${cell(p, fs)}</td>`).join("")}<td>${p.external ? `<span class="muted">${p.real ? "Resmî sayfada" : "Marka sitesinde doğrulama"}</span>` : p.criteria.required_documents.map((d) => esc(DOC_TYPES[d] || d)).join("<br>")}</td><td style="white-space:nowrap">${p.real ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${realState(p) === "closed" ? "Kapalı" : "Resmî sayfa"} ↗</a><br><span class="small muted">${fmtDate(p.son[1])}</span>` : p.ongoing ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Sürekli ↗</a>` : `${fmtDate(p.end)}<br><span class="small ${daysLeft(p.end) <= 7 ? "deadline-soon" : "muted"}">${daysLeft(p.end)} gün</span>`}</td></tr>`).join("")}
+    ${list.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><span class="muted small">${esc(p.inst)}</span>${isTrial(p) ? `<br>${trialPill(p)}` : ""}</td><td>${PROGRAM_TYPES[p.type] || p.type}</td><td>${esc(p.benefit || "—")}</td>${CAT_COLS.map(([, fs]) => `<td>${cell(p, fs)}</td>`).join("")}<td>${p.external ? `<span class="muted">${p.real ? "Resmî sayfada" : "Marka sitesinde doğrulama"}</span>` : p.criteria.required_documents.map((d) => esc(DOC_TYPES[d] || d)).join("<br>")}</td><td style="white-space:nowrap">${p.real ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${realState(p) === "closed" ? "Kapalı" : "Resmî sayfa"} ↗</a><br><span class="small muted">${p.son ? fmtDate(p.son[1]) : ""}</span>` : p.ongoing ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Sürekli ↗</a>` : `${fmtDate(p.end)}<br><span class="small ${daysLeft(p.end) <= 7 ? "deadline-soon" : "muted"}">${daysLeft(p.end)} gün</span>`}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
 function catalogPage() {
   const f = S.filters; const tab = f.cat || "focus"; const view = f.catView || "cards";
   const u = me(); const cid = u ? subjectId() : null;
   const list = catalogList();
-  const counts = {}; DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0).forEach((p) => { counts[p.type] = (counts[p.type] || 0) + 1; });
-  counts.focus = (counts.scholarship || 0) + (counts.insurance || 0); counts.real = DB.programs.filter((p) => p.real && p.active).length; counts.all = Object.entries(counts).filter(([k]) => k !== "focus" && k !== "real").reduce((s, [, n]) => s + n, 0);
+  const counts = {}; DB.programs.filter((p) => p.active && daysLeft(p.end) >= 0 && (!p.bel || realState(p) === "open")).forEach((p) => { counts[p.type] = (counts[p.type] || 0) + 1; });
+  counts.focus = (counts.scholarship || 0) + (counts.insurance || 0); counts.real = DB.programs.filter((p) => p.real && !p.bel && p.active).length; counts.bel = DB.programs.filter((p) => p.bel && p.active).length; counts.all = Object.entries(counts).filter(([k]) => !["focus", "real", "bel"].includes(k)).reduce((s, [, n]) => s + n, 0);
   return `<div class="catalog">
     <header class="stack" style="gap:8px">
       ${crumbs('<a href="#">Ana sayfa</a>', tab === "focus" || tab === "all" ? "Burs ve destekler" : `<button class="linkb" data-act="filter" data-k="cat" data-v="all">Burs ve destekler</button>`, ...(tab === "focus" || tab === "all" ? [] : [CAT_TABS.find(([k]) => k === tab)[1]]))}
@@ -3293,10 +3423,11 @@ function catalogPage() {
       <label class="cat-mobile">Kategori<select id="cat-cat" data-change="cat">${CAT_TABS.filter(([k]) => counts[k]).map(([k, l]) => `<option value="${k}" ${tab === k ? "selected" : ""}>${l} (${counts[k]})</option>`).join("")}</select></label>
       <label>Ara<input id="cat-q" data-input="catQ" value="${esc(f.catQ || "")}" placeholder="Program, kurum veya destek"></label>
       <label>İl<select id="cat-city" data-change="catCity"><option value="">Tüm Türkiye (81 il)</option>${CITIES.map((c) => `<option ${f.catCity === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+      ${f.catCity ? `<label>İlçe<select id="cat-dist" data-change="catDist"><option value="">Tüm ilçeler</option>${ILLER[f.catCity].map((d) => `<option ${f.catDist === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>` : ""}
       <label>Sırala<select id="cat-sort" data-change="catSort">${[["end", "Son başvuru tarihi (yakın)"], ["name", "Ada göre (A–Z)"], ["rules", "En az kriter önce"], ["type", "Türe göre"]].map(([k, l]) => `<option value="${k}" ${(f.catSort || "end") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <div class="stack" style="gap:4px"><span class="small" style="font-weight:600;color:var(--muted)">Görünüm</span><div class="tabs"><button class="${view === "cards" ? "on" : ""}" data-act="filter" data-k="catView" data-v="cards">Kartlar</button><button class="${view === "table" ? "on" : ""}" data-act="filter" data-k="catView" data-v="table">Karşılaştırma tablosu</button></div></div>
     </div>
-    <div id="cat-results"><p class="small muted" style="margin-bottom:10px">${list.length} program${f.catQ ? ` · “${esc(f.catQ)}” araması <button class="linkb" data-act="filter" data-k="catQ" data-v="">Aramayı temizle</button>` : ""}</p>${list.length ? (view === "table" ? catalogTable(list) : PROG_GROUPS.map(([t, d], i) => { const g = list.filter((p) => progGroup(p) === i); return g.length ? `<section class="stack cat-group"><div><h2>${t} <span class="muted">(${g.length})</span></h2><p class="small muted">${d}</p></div><div class="cards">${g.map((p) => catalogCard(p, cid)).join("")}</div></section>` : ""; }).join("")) : `<div class="panel empty">Bu filtreye uyan açık program yok.</div>`}</div>
+    <div id="cat-results"><p class="small muted" style="margin-bottom:10px">${list.length} program${f.catQ ? ` · “${esc(f.catQ)}” araması <button class="linkb" data-act="filter" data-k="catQ" data-v="">Aramayı temizle</button>` : ""}</p>${tab === "bel" && f.catCity && !list.length ? `<div class="list">${belRows(`${f.catCity}|${f.catDist || ""}`)}</div>` : list.length ? (view === "table" ? catalogTable(list) : PROG_GROUPS.map(([t, d], i) => { const g = list.filter((p) => progGroup(p) === i); return g.length ? `<section class="stack cat-group"><div><h2>${t} <span class="muted">(${g.length})</span></h2><p class="small muted">${d}${i === 1 && tab !== "bel" && !f.catCity && !f.catQ ? ` Burada yalnızca şu an açık olanlar var. <button class="linkb" data-act="bel-all">Tüm belediyeler</button>` : ""}</p></div><div class="cards">${g.map((p) => catalogCard(p, cid)).join("")}</div></section>` : ""; }).join("")) : `<div class="panel empty">Bu filtreye uyan açık program yok.</div>`}</div>
     </div></div>
   </div>`;
 }
@@ -3322,6 +3453,7 @@ document.addEventListener("click", (ev) => {
     case "cat-open": S.modal = { type: "prog", id: Number(id) }; rerender(); break;
     case "land-cat": openCatalog(t.dataset.v); break;
     case "real-all": openCatalog("real"); break;
+    case "bel-all": openCatalog("bel"); break;
     case "land-prog": openCatalog("all", progById(t.dataset.id).name); break;
     case "cat-login": location.hash = ""; break;
     case "open-prog": S.modal = { type: "prog", id: Number(id) }; rerender(); break;
@@ -3398,8 +3530,10 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("change", (ev) => {
   const el = ev.target;
   if (el.dataset.change) {
+    if (el.dataset.change === "fcity") { const d = $("#p-fdistrict"); if (d) { d.innerHTML = districtOpts(el.value, ""); d.disabled = !el.value; } return; }
     if (el.dataset.change === "pcity") { const d = $("#p-district"); if (d) { d.innerHTML = districtOpts(el.value, ""); d.disabled = !el.value; } return; }
     if (el.dataset.change === "edu") { const box = $("#student-fields"); if (box) box.hidden = !el.value || el.value === "not_student"; return; }
+    if (el.dataset.change === "catCity") S.filters.catDist = "";
     S.filters[el.dataset.change] = el.value; rerender(); return;
   }
   if (el.dataset.upload && el.files && el.files[0]) {
@@ -3445,7 +3579,7 @@ document.addEventListener("submit", (ev) => {
     case "profile": {
       const cid = subjectId(); const num = (x) => (x === "" || x === undefined ? null : Number(x));
       const student = v.edu && v.edu !== "not_student";
-      DB.profiles[cid] = { ...DB.profiles[cid], birth: v.birth, city: v.city, district: (v.district || "").trim(), income: num(v.income), hh: num(v.hh), edu: v.edu, emp: v.emp, housing: v.housing, phone: v.phone.trim(),
+      DB.profiles[cid] = { ...DB.profiles[cid], birth: v.birth, city: v.city, district: (v.district || "").trim(), fcity: v.fcity || "", fdistrict: v.fcity ? (v.fdistrict || "").trim() : "", income: num(v.income), hh: num(v.hh), edu: v.edu, emp: v.emp, housing: v.housing, phone: v.phone.trim(),
         school: student ? (v.school || "").trim() : "", dept: student ? (v.dept || "").trim() : "", grade: student ? num(v.grade) : null, gpa: student ? num(v.gpa) : null };
       if (S.onboarding) { S.onboarding = false; S.justOnboarded = true; S.view = "home"; save(); render(); window.scrollTo(0, 0); break; }
       save(); toast("Profil kaydedildi, uygunluk yeniden hesaplandı"); rerender(); break;
